@@ -234,7 +234,7 @@
     const today = checks.filter((c) => sameDay(day(c), now));
     const bad = (c) => c.values.safe === "No" || (c.flags || []).length > 0;
     const drivers = [...new Set(checks.filter((c) => day(c) >= since).map((c) => c.user))];
-    const missing = !IC.isWorkingDay(now) ? [] : drivers.filter((u) => !today.some((c) => c.user === u) && !onLeave(d.leave, u, iso) && !planned(u).off).map((u) => d.team.find((p) => p.email === u)).filter(Boolean);
+    const missing = !IC.isWorkingDay(now) ? [] : drivers.filter((u) => !today.some((c) => c.user === u) && !onLeave(d.leave, u, iso) && !planned(u).off).map((u) => d.team.find((p) => p.email === u)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)); // alphabetical, the same every time
     return { today, defects: today.filter(bad), missing, checks, bad };
   }
   async function viewVehicles() {

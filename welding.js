@@ -62,7 +62,7 @@
   // ---------------------------------------------------------------- the welding sets page
   async function viewSets() {
     setBar("Welding sets", "Calibration and the Monday check", true);
-    const { sets, mainCert, certs } = await load(), wk = weekOf(), checks = (await Data.list("weldcheck", "team")).filter((c) => c.weekOf === wk);
+    const { sets, mainCert, certs } = await load(), wk = weekOf(), checks = (await Data.list("weldcheck", "team")).filter((c) => c.weekOf === wk).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")); // newest first: a redo replaces the earlier check
     const ver = (await Data.list("weldweek", "team")).find((v) => v.weekOf === wk);
     let h = "";
     if (can("weld")) {
@@ -77,15 +77,17 @@
       const due = sets.filter((s) => { const st = certState(mainCert(s.set)); return s.status !== "Out of use" && (!st.ok || st.cls === "warn"); });
       h += '<div class="stats"><div class="stat"><b>' + checks.length + "</b><span>checked this week</span></div><div class=\"stat" + (missing.length ? " warn" : "") + '"><b>' + missing.length + "</b><span>not checked yet</span></div><div class=\"stat" + (out.length ? " bad" : "") + '"><b>' + out.length + "</b><span>outside the WPS</span></div><div class=\"stat" + (due.length ? " warn" : "") + '"><b>' + due.length + "</b><span>calibration due or out</span></div></div>" +
         '<div class="card"><div class="row-between"><b>Welding check sheet (WM-14-7), week of ' + esc(fmtDay(monday())) + "</b>" + (ver ? '<span class="pill ok">Checked ' + esc(ver.initials) + "</span>" : "") + "</div>" +
-        '<div class="wk-wrap"><table class="tbl ws-sheet"><tr><th>Set</th><th>WPS</th><th>Name</th><th>Job</th><th>Weld</th><th>Amps</th><th>Volts</th><th>Gas</th><th>Flow</th></tr>' +
+        '<div class="wk-wrap"><table class="tbl ws-sheet"><tr><th>Set</th><th>WPS</th><th>Name</th><th>Job</th><th>Weld</th><th>Amps</th><th>Volts</th><th>Gas</th><th>Flow</th><th></th></tr>' +
         // pre-filled from each set's WPS (WPS, job, weld type and the ranges to hit); the readings and ticks once checked
         sets.filter((s) => s.status !== "Out of use").map((s) => { const c = checks.find((x) => x.set === s.set), wp = c ? c.wps : defWps(s), w = WPS[wp];
           const t = (ok, val, r) => (c ? '<td class="' + (ok ? "ok" : "bad") + '">' + (val != null ? esc(val) + " " : "") + (ok ? "✓" : "✗") + "</td>" : '<td class="pre">' + esc(r) + "</td>");
           return "<tr" + (c && !c.ok ? ' class="bad-row"' : c ? "" : ' class="pre-row"') + "><td><b>" + esc(s.set) + "</b></td><td>" + esc(wp) + "</td><td>" + esc(c ? c.personName : s.assignedName || s.location || (s.status === "Spare" ? "Spare set" : "")) + "</td><td>" + esc(c ? c.role : defRole(s)) + "</td><td>" + esc(c ? c.weldType : w.type) + "</td>" +
-            t(c && c.inRange.a, c && c.amps, rng(w.a)) + t(c && c.inRange.v, c && c.volts, rng(w.v)) + t(c && c.gasOk, null, "Ar mix") + t(c && c.inRange.f, c && c.flow, rng(w.f)) + "</tr>"; }).join("") + "</table></div>" +
-        '<p class="small">Grey = what the check is to: each set\u2019s WPS, job and the WPS ranges (amps, volts, gas flow l/min). Change a set\u2019s WPS or F / W with Assign.</p>' +
+            t(c && c.inRange.a, c && c.amps, rng(w.a)) + t(c && c.inRange.v, c && c.volts, rng(w.v)) + t(c && c.gasOk, null, "Ar mix") + t(c && c.inRange.f, c && c.flow, rng(w.f)) +
+            // 2 Dec 2026 (the owner: "where is the button for completing the weld set checks?"): check any set from the sheet
+            '<td><a class="btn sm' + (c ? "" : " primary") + '" href="#/weld-check/' + encodeURIComponent(s.set) + '">' + (c ? "Redo" : "Check") + "</a></td></tr>"; }).join("") + "</table></div>" +
+        '<p class="small">Grey = what the check is to: each set\u2019s WPS, job and the WPS ranges (amps, volts, gas flow l/min). Press <b>Check</b> on a set to record its readings (welders can also do their own set from their phone). Change a set\u2019s WPS or F / W with Assign.</p>' +
         (out.length ? '<p class="err">' + esc(out.map((x) => "Set " + x.set + " (" + x.personName + "): " + [!x.inRange.a && "amps " + x.amps, !x.inRange.v && "volts " + x.volts, !x.gasOk && "gas", !x.inRange.f && "flow " + x.flow].filter(Boolean).join(", ")).join("; ")) + ". Don't weld with these until put right.</p>" : "") +
-        '<div class="row">' + (!ver ? '<button class="btn primary" id="wsVerify">Checked: sign off the week</button>' : "") + '<button class="btn" id="wsXlsx">Excel (WM-14-7)</button></div></div>' +
+        '<div class="row">' + (!ver ? '<button class="btn' + (missing.length ? "" : " primary") + '" id="wsVerify">Checked: sign off the week</button>' : "") + '<button class="btn" id="wsXlsx">Excel (WM-14-7)</button></div></div>' +
         '<div class="card"><b>Add calibration certificates</b><div class="drop" id="wsDrop" tabindex="0" role="button" aria-label="Choose certificate files"><b>Drop certificates here</b><span class="small">W.I.R.E. calibration or wire speed certificates (.xlsx) read automatically; PDFs and photos asked for the set and dates. The set register (.xlsx: Set, Serial, Name) can be dropped too.</span></div><input type="file" id="wsFiles" multiple accept=".xlsx,.pdf,image/*" hidden></div>' +
         '<div class="card"><b>Sets</b>' + (sets.length ? sets.map((s) => { const c = mainCert(s.set), st = certState(c), wire = certs.some((x) => x.set === s.set && x.kind === "Wire speed");
           return '<div class="ws-row"><span class="ws-no">' + esc(s.set) + '</span><span class="ws-t"><b>' + esc(s.assignedName || s.location || (s.status === "Spare" ? "Spare set" : "Not assigned")) + '</b><span class="small">' + esc([s.make, s.model, s.serial && "serial " + s.serial, s.status !== "In use" ? s.status : ""].filter(Boolean).join(" · ")) + '</span><span class="pill ' + st.cls + '">' + esc(st.label) + (wire && c && c.kind !== "Wire speed" ? " · + wire speed" : "") + "</span></span>" +
@@ -94,7 +96,9 @@
     }
     $("main").innerHTML = h || '<div class="empty">Nothing here for your role.</div>';
     if ($("wsVerify")) $("wsVerify").onclick = async () => {
-      if (!checks.length) { toast("No checks done yet this week"); return; }
+      if (!checks.length) { toast("No checks done yet this week. Press Check on each set first."); return; }
+      const left = sets.filter((x) => x.assignedTo && x.status !== "Out of use" && !checks.some((y) => y.set === x.set));
+      if (left.length && !(await IC.ask("Set" + (left.length > 1 ? "s " : " ") + left.map((x) => x.set).join(", ") + " not checked yet. Sign off the week anyway?", "Sign off", "Not yet"))) return;
       await Data.save("weldweek", { weekOf: wk, initials: initials(myName()), verifiedBy: me(), verifiedByName: myName() }); toast("Week signed off"); viewSets();
     };
     if ($("wsXlsx")) $("wsXlsx").onclick = () => sheetXlsx(sets, checks, ver);
@@ -269,7 +273,7 @@
       if (!ok && !confirm("Some readings are outside " + w.name.split(" · ")[0] + (gasOk ? "" : " (or the gas isn't " + GAS + ")") + ". Submit as outside the range? Your supervisor is told and the set mustn't be used until it's put right.")) return;
       if (pad.isEmpty()) { toast("Sign the check"); return; }
       const sig = await asDataUrl(await pad.toBlob());
-      await Data.save("weldcheck", { weekOf: weekOf(), set: s.set, wps: $("cWps").value, role: $("cRole").value, weldType: w.type, amps: Number(a), volts: Number(v), gasOk, gas: gasOk ? GAS : "", flow: Number(f), inRange, ok, certNo: c ? c.certNo : "", sig, person: me(), personName: myName() });
+      await Data.save("weldcheck", { weekOf: weekOf(), set: s.set, wps: $("cWps").value, role: $("cRole").value, weldType: w.type, amps: Number(a), volts: Number(v), gasOk, gas: gasOk ? GAS : "", flow: Number(f), inRange, ok, certNo: c ? c.certNo : "", sig, person: s.assignedTo || me(), personName: s.assignedName || myName(), checkedBy: me(), checkedByName: myName() });
       toast(ok ? "Check done: set " + s.set + " is within the WPS" : "Check saved: outside the WPS. Tell your supervisor."); location.hash = "#/weld";
     };
   }
@@ -371,7 +375,7 @@
       const st = await equipState(), unsafe = st.filter((e) => e.unsafe), due = st.filter((e) => e.due && !e.unsafe);
       if (unsafe.length && can("equip-review")) out.push({ href: "#/equip", title: unsafe.map((e) => e.type).join(", ") + " not safe to use", sub: "Last equipment check", alert: true });
       const exam = st.filter((e) => e.examOut || e.examSoon);
-      if (exam.length && can("equip-review")) out.push({ href: "#/equip", title: "Thorough examination " + (exam.some((e) => e.examOut) ? "overdue" : "due soon"), sub: exam.map((e) => e.type + " " + fmtDate(e.item.examDue)).join(", "), alert: exam.some((e) => e.examOut) });
+      if (exam.length && can("equip-review")) out.push({ href: "#/equip", title: "Thorough examination " + (exam.some((e) => e.examOut) ? "overdue" : "due soon"), sub: exam.map((e) => e.type + (e.examOut ? " overdue since " : " due ") + fmtDate(e.item.examDue)).join(", "), alert: exam.some((e) => e.examOut) });
       const dueC = st.flatMap((e) => e.checks.filter((c) => c.due).map((c) => c.key));
       if (dueC.length && can("equip-check")) out.push({ href: "#/equip", title: dueC.length + " equipment check" + (dueC.length > 1 ? "s" : "") + " due", sub: dueC.join(", ") });
     }

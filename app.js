@@ -110,7 +110,7 @@
     const todayLine = onLeave ? "On holiday today. Enjoy it."
       : !IC.isWorkingDay(new Date()) ? (IC.isBankHoliday(todayIso) ? "Bank holiday." : "Weekend.")
       : alloc ? (alloc.off ? "Off today on the planner." : "Today: " + (alloc.jobNumber || "") + (alloc.site ? " · " + alloc.site : "") + (allocJob && allocJob.startTime ? " · start " + allocJob.startTime : ""))
-      : wsStaff ? (can("ws-hours") ? "In the workshop today." : "Workshop") : siteStaff ? (can("time") ? "Not on the planner today." : "") : "In the office today.";
+      : wsStaff ? (can("ws-hours") ? "In the workshop today." : "Workshop") : siteStaff ? (can("time") ? "Not on the planner today." : "") : can("deliver") ? "On the van." : "In the office today.";
     const leaveLeft = can("leave") ? (await IC.Leave.summary()).left : null;
 
     const hello = '<div class="hello"><div class="hello-h">' + (h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening") + ", " + esc(first) + '</div><div class="hello-d">' + esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })) + "</div>" +
@@ -126,7 +126,11 @@
       (wsStaff ? tile("ws-hours", "#/hours", ICON.clock, "My hours", "Book hours to jobs") : tile("time", "#/time", ICON.clock, "Timesheet", "Hours this week")) + "</div>";
 
     // My work: by role
+    const dOpen = IC.Deliveries.openCount();
     const mgmt = tile("manager", "#/manager", ICON.team, "Manager tools", "Approvals, team, who's on site") +
+      // the driver's day (25 Nov): today's drops in order, load, route in Maps
+      (can("deliver") || can("deliver-all") ? '<a class="tile" href="#/run">' + ICON.jobs + "<b>Today's run</b><span>" + esc(IC.Deliveries.tile()) + "</span></a>" : "") +
+      (can("deliver-all") ? '<a class="tile" href="#/deliveries">' + ICON.forms + "<b>Deliveries</b><span>" + (dOpen ? dOpen + " to deliver" : "Our van, every driver") + "</span></a>" : "") +
       tile("hr-admin", "#/hr", ICON.hr, "HR", hrc.ready ? hrc.ready + " new starter" + (hrc.ready > 1 ? "s" : "") + " ready" : "People, documents, starters") +
       (IC.wide() ? tile("app-admin", "#/admin", ICON.check, "App admin", "Roles, people, permissions") : ""); // computer screens only (23 Nov)
     const siteWork = tile("drawings", "#/jobs", ICON.jobs, can("all-jobs") ? "Projects" : "Drawings", can("all-jobs") ? "Live projects and packages" : "My jobs") +
@@ -138,7 +142,7 @@
       tile("board", "#/board", ICON.team, "Wall board", "Open on a TV screen") +
       tile("form:wscheck", "#/form-new/wscheck", ICON.check, "Equipment checks", "Overhead crane, forklift") +
       (wsStaff && anyForm ? '<a class="tile" href="#/forms">' + ICON.hs + "<b>NCR</b><span>Report a non-conformance</span></a>" : "");
-    const area = both ? "" : siteStaff ? "Site" : wsStaff ? "Workshop" : "Office";
+    const area = both ? "" : siteStaff ? "Site" : wsStaff ? "Workshop" : can("deliver") && !can("manager") ? "Deliveries" : "Office";
     const workTiles = both ? (side === "workshop" ? mgmt + wsWork : mgmt + siteWork) : siteStaff ? mgmt + siteWork : wsStaff ? mgmt + wsWork : mgmt;
     const work = (workTiles || both ? '<div class="section-h">My work' + (area ? ": " + area.toLowerCase() : "") + "</div>" : "") +
       (both ? '<div class="seg home-side"><button type="button" data-side="site" class="' + (side === "site" ? "on" : "") + '">Site</button><button type="button" data-side="workshop" class="' + (side === "workshop" ? "on" : "") + '">Workshop</button></div>' : "") +
@@ -185,6 +189,10 @@
     }
     // workshop loads that are checked and loaded (managers): dispatch them on Goods Out once collected
     // welding set Monday check, calibration, sets outside the WPS, equipment checks due / unsafe (24 Nov)
+    // deliveries on our van to sign for (drivers, 25 Nov)
+    for (const t of IC.Query.todos()) todo.push('<a class="todo" href="' + t.href + '"><span class="ti">' + ICON.file + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc(t.sub) + "</span></span>›</a>");
+    for (const t of IC.Diary.todos()) todo.push('<a class="todo" href="' + t.href + '"><span class="ti">' + ICON.forms + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc(t.sub) + "</span></span>›</a>");
+    for (const t of IC.Deliveries.todos()) todo.push('<a class="todo' + (t.alert ? " alert-row" : "") + '" href="' + t.href + '"><span class="ti">' + ICON.jobs + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc(t.sub) + "</span></span>›</a>");
     for (const t of await IC.Welding.todos()) todo.push('<a class="todo' + (t.alert ? " alert-row" : "") + '" href="' + t.href + '"><span class="ti safety">' + ICON.check + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc(t.sub) + "</span></span>›</a>");
     if (can("fab-ready")) for (const w of await IC.Workshop.readyTodos())
       todo.push('<a class="todo" href="#/workshop/' + encodeURIComponent(w.wno) + '"><span class="ti">' + ICON.check + "</span><span><b>" + esc(w.wno) + ' is ready for dispatch</b><span class="small">' + esc([w.site, w.phase].filter(Boolean).join(" · ")) + " · checked and loaded</span></span>›</a>");
@@ -197,7 +205,8 @@
       if (driver) todo.push('<a class="todo" href="#/form-new/vehicle"><span class="ti safety">' + ICON.check + '</span><span><b>Vehicle check not done today</b><span class="small">Walk-round check before driving</span></span>›</a>');
     }
     if (drafts) todo.push('<a class="todo" href="#/forms"><span class="ti">' + ICON.forms + "</span><span><b>" + drafts + " form" + (drafts > 1 ? "s" : "") + ' not finished</b><span class="small">Saved as drafts</span></span>›</a>');
-    const myDue = !can("cards") ? [] : (await Data.list("cards")).filter((c) => IC.Cards.live(c) && (IC.Cards.state(c).days ?? 999) <= IC.Cards.SOON_DAYS);
+    const myDue = !can("cards") ? [] : (await Data.list("cards")).filter((c) => IC.Cards.live(c) && (IC.Cards.state(c).days ?? 999) <= IC.Cards.SOON_DAYS)
+      .sort((a, b) => (IC.Cards.state(a).days ?? 999) - (IC.Cards.state(b).days ?? 999)); // the most out of date first, so the line under says the worst (27 Nov)
     if (myDue.length) todo.push('<a class="todo" href="#/cards"><span class="ti">' + ICON.card + "</span><span><b>" + esc(myDue.map(IC.Cards.name).join(", ")) + (myDue.length > 1 ? " cards" : " card") + (myDue.some((c) => IC.Cards.state(c).days < 0) ? " out of date" : " expiring") + '</b><span class="small">' + esc(IC.Cards.state(myDue[0]).label) + "</span></span>›</a>");
     if (p.isManager) {
       const l = await IC.Leave.pendingForManager(), e = await IC.Expenses.pendingForManager();
@@ -366,6 +375,7 @@
       t(hs.length || can("rams"), "#/job/" + f + "/rams", ICON.hs, "RAMS", hs.length ? (can("rams") ? (rams.signed ? "Signed" : rams.unsigned.length + " to sign") : hs.length + " document" + (hs.length > 1 ? "s" : "")) : "None issued", can("rams") && rams.needed && !rams.signed ? "Sign" : "") +
       t(can("form:plant") && (j.plant || []).length, "#/plant/" + f, ICON.check, "Plant checks", (j.plant || []).length + " machine" + ((j.plant || []).length === 1 ? "" : "s")) +
       t(can("qa"), "#/qa/" + f, ICON.check, "QA", "Handover, audit, snags") +
+      t(can("diary"), "#/diary/" + encodeURIComponent(f), ICON.forms, "Site diary", (() => { const n = IC.Diary.mine().filter((d) => d.jobFolder === f).length; return n ? n + " day" + (n > 1 ? "s" : "") + " this week" : "Who, hours, plant, weather"; })()) +
       t(true, "#/job/" + f + "/forms", ICON.forms, "Forms", "Toolbox, POWRA, day work") +
       "</div>";
     $("btnOffline").onclick = () => toggleOffline(j);
@@ -398,8 +408,8 @@
     // "…?page=N": one sheet of a combined PDF (an assembly in a multi-assembly drawing), with "Whole file" to see the rest
     let only = 0; const pm = /\?page=(\d+)$/.exec(path); if (pm) { only = Number(pm[1]); path = path.slice(0, pm.index); }
     const wk = !can("drawings") && can("workshop") ? IC.Workshop.linkedJob(folder) : null; // workshop staff: drawings of a linked job only
-    const j = folder === "_toolbox" ? talkLibrary() : wk || jobByFolder(folder), f = j && (j.files || []).find((x) => x.path === path && (!wk || x.category === "Drawing"));
-    if (!f) { location.hash = wk || !can("drawings") ? "#/workshop" : j ? "#/job/" + encodeURIComponent(folder) : "#/jobs"; return; }
+    const j = folder === "_toolbox" ? talkLibrary() : folder === "_deliveries" ? IC.Deliveries.library() : wk || jobByFolder(folder), f = j && (j.files || []).find((x) => x.path === path && (!wk || x.category === "Drawing"));
+    if (!f) { location.hash = folder === "_deliveries" ? "#/deliveries" : wk || !can("drawings") ? "#/workshop" : j ? "#/job/" + encodeURIComponent(folder) : "#/jobs"; return; }
     $("main").innerHTML = "";
     const v = document.createElement("div"); v.className = "viewer";
     v.innerHTML = '<header class="bar"><button class="icon-btn" id="vBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15.5 4.5 8 12l7.5 7.5"/></svg></button>' +
@@ -441,6 +451,7 @@
     v.querySelector("#zOut").onclick = () => setZoom(viewerState.zoom / 1.5);
     v.querySelector("#zFit").onclick = () => setZoom(1);
     pinch(v.querySelector("#vScroll"), pages, (scale) => setZoom(viewerState.zoom * scale));
+    if (IC.Query) IC.Query.attach({ viewer: v, folder, job: j, file: f });
   }
   function sizeImg() { const s = viewerState; if (!s.img) return; const w = s.el.querySelector("#vScroll").clientWidth - 24; s.img.style.width = Math.round(w * s.zoom) + "px"; }
   let renderToken = 0;
@@ -486,13 +497,13 @@
     const sh = sheet("<h3>" + esc(p.name || S.user.name) + "</h3><p>" + esc(S.user.emails[0]) + " · " + esc(roleOf(p) || "No role set up in the app") + "</p>" +
 
       (p.isManager ? '<a class="btn block" href="#/manager" id="sMgrTools">Manager tools</a>' : "") +
-      '<a class="btn block" href="#/welcome" id="sWelcome">Welcome page</a>' + (IC.Notices.canPost() ? '<a class="btn block" href="#/notices/new" id="sNotice">Post a notice</a>' : "") +
+      '<a class="btn primary block" href="#/help" id="sHelp">How-to guides</a>' + '<a class="btn block" href="#/welcome" id="sWelcome">Welcome page</a>' + (IC.Notices.canPost() ? '<a class="btn block" href="#/notices/new" id="sNotice">Post a notice</a>' : "") +
       '<button class="btn block" id="sCheck">Check for updates</button>' + (DEMO ? '<button class="btn block" id="sReset">Demo: reset sample data</button>' : "") +
       '<button class="btn block" id="sOut">' + (DEMO ? "Switch sample login" : "Sign out") + "</button>" + '<button class="btn block" id="sClose">Close</button>');
     $("sCheck").onclick = () => { sh.close(); refresh(); };
     $("sClose").onclick = sh.close;
     if ($("sMgrTools")) $("sMgrTools").onclick = () => sh.close();
-    ["sWelcome", "sNotice"].forEach((id) => { if ($(id)) $(id).onclick = () => sh.close(); });
+    ["sHelp", "sWelcome", "sNotice"].forEach((id) => { if ($(id)) $(id).onclick = () => sh.close(); });
     if ($("sReset")) $("sReset").onclick = async () => { LS.set("demoSeeded", 0); await Data.loadProfile(S.user); sh.close(); toast("Sample data reset"); route(); };
     $("sOut").onclick = async () => {
       if (Data.pending && !(await IC.ask(Data.pending + " item(s) haven't been sent yet and will be lost. Sign out anyway?", "Sign out"))) return;
@@ -503,10 +514,10 @@
 
   // Bottom bar on phones; on a computer screen (1024 px and wider) it becomes a side bar, with extra desktop-only entries
   // (the 6th item, true) for the screens office staff use most (23 Nov: open it as a proper website).
-  const NAV = [["", "Home", ICON.home, ["", "time", "manager", "cards", "card", "card-new", "hr", "notices", "welcome"], ""],
+  const NAV = [["", "Home", ICON.home, ["", "time", "manager", "cards", "card", "card-new", "hr", "notices", "welcome", "help"], ""],
     ["hr/me", "My HR", ICON.hr, [], "hr", true], ["notices", "Notices", ICON.forms, [], "", true],
     ["workshop", "Workshop", ICON.jobs, ["workshop"], "workshop-nav"], ["jobs", "Jobs", ICON.jobs, ["jobs", "job", "view", "project"], "drawings"], ["qa", "QA", ICON.check, ["qa", "snag"], "qa"], ["forms", "Forms", ICON.forms, ["forms", "form", "form-new"], "forms"],
-    ["leave", "Holidays", ICON.leave, ["leave", "leave-new"], "leave"], ["expenses", "Expenses", ICON.money, ["expenses", "expense", "expense-new"], "expenses"],
+    ["leave", "Holidays", ICON.leave, ["leave", "leave-new"], "leave"], ["expenses", "Expenses", ICON.money, ["expenses", "expense", "expense-new", "expense-mileage"], "expenses"],
     ["manager", "Manager tools", ICON.team, [], "manager", true], ["hr", "HR", ICON.team, [], "hr-team", true], ["admin", "App admin", ICON.check, [], "app-admin", true]];
   const anyForm = () => IC.Forms.templates.some((t) => t.id !== "rams" && !t.retired && !t.internal && can("form:" + t.id));
   const allowed = (f) => !f || (f === "forms" ? anyForm() : f === "workshop-nav" ? can("workshop") && !can("drawings") : f === "hr-team" ? can("hr-admin") || can("manager") : can(f));
@@ -533,7 +544,11 @@
     if (name === "weld-check") return can("weld") || can("weld-admin");
     if (name === "equip") return can("equip-review") || can("equip-check");
     if (name === "ws-perf") return can("ws-performance");
-    if (name === "view") return can("drawings") || can("workshop");
+    if (name === "diary") return can("diary");
+    if (name === "queries") return can("drawings") || can("workshop");
+    if (name === "help") return true;
+    if (name === "deliveries" || name === "delivery" || name === "run" || name === "stop") return can("deliver") || can("deliver-all");
+    if (name === "view") return can("drawings") || can("workshop") || ((can("deliver") || can("deliver-all")) && args[0] === "_deliveries");
     if (["jobs", "job", "project"].includes(name)) return can("drawings");
     if (["qa", "snag", "register"].includes(name)) return can("qa");
     if (name === "forms") return anyForm();
@@ -541,7 +556,7 @@
     if (name === "toolbox") return can("form:toolbox");
     if (name === "plant") return can("form:plant");
     if (["leave", "leave-new"].includes(name)) return can("leave");
-    if (["expenses", "expense", "expense-new"].includes(name)) return can("expenses");
+    if (["expenses", "expense", "expense-new", "expense-mileage"].includes(name)) return can("expenses");
     if (name === "time") return can("time");
     if (["cards", "card-new"].includes(name)) return can("cards");
     if (name === "manager") return can("manager");

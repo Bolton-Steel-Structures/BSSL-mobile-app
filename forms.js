@@ -176,16 +176,21 @@
         { type: "text", id: "by", label: "Raised and briefed by", prefill: "me", required: true },
         { type: "signature", id: "bySig", label: "Your signature", required: true }
       ] },
-    { id: "toolbox", group: "Safety", title: "Toolbox talk", ref: "QFC05 Q05.7 · Toolbox Talk Briefing Register",
-      blurb: "Pick the talk, deliver it, then each operative signs the register.",
+    // Rev A talks (25 Nov 2026: BSS Toolbox Talk Handbook Rev A and the TBT register): laid out as each talk's
+    // "Attendance and sign-off" sheet: talk ref and rev, date, job, site / client, delivered by, the three check questions
+    // asked, points covered for this site, each person's name, company, trade / role, signature and "understood", and
+    // questions raised, actions and anyone absent who still needs the talk.
+    { id: "toolbox", group: "Safety", title: "Toolbox talk", ref: "QFC05 Q05.7 · Toolbox talk attendance and sign-off",
+      blurb: "Pick the talk, read it with the team, ask the three questions on its sign-off sheet, then everyone signs.",
       fields: [
-        { type: "talk", id: "talk", label: "Subject (the talk)", required: true },
-        { type: "date", id: "date", label: "Date of the briefing", prefill: "today", max: "today", back: 7, required: true },
-        { type: "text", id: "by", label: "Briefing delivered by", prefill: "me", required: true },
+        { type: "talk", id: "talk", label: "The talk", required: true },
+        { type: "date", id: "date", label: "Date of the talk", prefill: "today", max: "today", back: 7, required: true },
+        { type: "text", id: "by", label: "Delivered by", prefill: "me", required: true },
         { type: "number", id: "mins", label: "Duration", unit: "minutes" },
-        { type: "text", id: "points", label: "Key points covered", multiline: true },
-        { type: "people", id: "attendees", label: "Register", occupation: true, required: true, hint: "To confirm the briefing on the above subject has been held and understood, all operatives involved must sign below." },
-        { type: "text", id: "comments", label: "Comments", multiline: true },
+        { type: "confirm", id: "asked", text: "I asked the team the three questions on the talk's sign-off sheet (Ask the team) and they understood.", required: true },
+        { type: "text", id: "points", label: "Points covered for this site or job", multiline: true },
+        { type: "people", id: "attendees", label: "Attendance and sign-off", occupation: true, company: true, understood: true, required: true, hint: "By signing I confirm that I attended this talk, I understood it, I had the chance to ask questions, and I will work to it. If anything on site changes or does not match what was briefed, I will stop and tell my supervisor." },
+        { type: "text", id: "comments", label: "Questions raised, actions and anyone absent who still needs the talk", multiline: true },
         { type: "signature", id: "bySig", label: "Briefing delivered by: signature", required: true },
         { type: "photos", id: "photos", label: "Photos (optional)" }
       ] },
@@ -504,7 +509,7 @@
 
   // Build one field. Returns { el, get(), check() } where check() returns an error message or "".
   function field(f, val, ctx) {
-    const el = document.createElement("div"); el.className = "ff ff-" + f.type;
+    const el = document.createElement("div"); el.className = "ff ff-" + f.type; if (f.id) el.dataset.f = f.id;
     const label = f.label ? '<div class="ff-l">' + esc(f.label) + (f.required ? ' <span class="req-star">*</span>' : "") + (f.unit ? ' <span class="small">(' + esc(f.unit) + ")</span>" : "") + "</div>" : "";
     const need = (ok) => (f.required && !ok ? (f.label || "This") + " is needed" : "");
     switch (f.type) {
@@ -626,18 +631,24 @@
         return { el, get, check: () => { const o = get(); if (f.required && Object.values(o).some((r) => !r.a)) return "Mark every area Y, N or N/A"; const bad = Object.entries(o).find(([, r]) => r.a === "N" && !r.c); return bad ? "Say what the snag is and the action needed: " + bad[0] : ""; } };
       }
       case "talk": {
+        // Rev A talks carry their register ref, section and minutes; picking one fills in the duration
         const talks = (IC.S.manifest && IC.S.manifest.toolboxTalks) || [], cur = val || IC.LS.get("talkPrefill", null) || {};
         IC.LS.del("talkPrefill");
-        el.innerHTML = label + (cur.title && !cur.other ? '<div class="talk-chosen"><b>' + esc(cur.title) + '</b><button type="button" class="link" data-change>Change</button></div>' : "") +
-          '<div class="talk-pick"' + (cur.title && !cur.other ? " hidden" : "") + ">" + (talks.length ? '<input type="search" class="talk-q" placeholder="Search talks">' + '<div class="talks">' + talks.map((t, i) =>
-          '<label class="talk-row"><input type="radio" name="talk-' + f.id + '" value="' + i + '"' + (cur.title === t.title ? " checked" : "") + "><span>" + esc(t.title) + "</span>" +
-          "</label>").join("") + "</div>" : '<div class="small">No talks from the office yet.</div>') +
-          '<label class="talk-row"><input type="radio" name="talk-' + f.id + '" value="other"' + (cur.other ? " checked" : "") + '><span>Other topic</span></label><input type="text" class="talk-other" placeholder="Topic" value="' + esc(cur.other ? cur.title : "") + '"' + (cur.other ? "" : " hidden") + "></div>";
+        const nameOf = (t) => (t.ref ? t.ref.replace(/^BSS-TBT-/, "") + "  " : "") + t.title;
+        let lastSec = null;
+        el.innerHTML = label + (cur.title && !cur.other ? '<div class="talk-chosen"><b>' + esc((cur.ref ? cur.ref + (cur.rev ? " Rev " + cur.rev : "") + " · " : "") + cur.title) + '</b><button type="button" class="link" data-change>Change</button></div>' : "") +
+          '<div class="talk-pick"' + (cur.title && !cur.other ? " hidden" : "") + ">" + (talks.length ? '<input type="search" class="talk-q" placeholder="Search talks (title, ref or old talk number)">' + '<div class="talks">' + talks.map((t, i) => {
+            const head = t.section && t.section !== lastSec ? '<div class="section-h talk-sec">' + esc((lastSec = t.section)) + "</div>" : "";
+            return head + '<label class="talk-row" data-s="' + esc([t.ref, t.title, t.replaces, t.section].join(" ").toLowerCase()) + '"><input type="radio" name="talk-' + f.id + '" value="' + i + '"' + (cur.title === t.title ? " checked" : "") + "><span>" + esc(nameOf(t)) + (t.minutes ? ' <span class="small">' + t.minutes + " min</span>" : "") + "</span></label>";
+          }).join("") + "</div>" : '<div class="small">No talks from the office yet.</div>') +
+          '<label class="talk-row" data-s="other"><input type="radio" name="talk-' + f.id + '" value="other"' + (cur.other ? " checked" : "") + '><span>Other topic (client or job-specific briefing)</span></label><input type="text" class="talk-other" placeholder="Topic" value="' + esc(cur.other ? cur.title : "") + '"' + (cur.other ? "" : " hidden") + "></div>";
         const other = el.querySelector(".talk-other"), q = el.querySelector(".talk-q"), ch = el.querySelector("[data-change]");
         if (ch) ch.onclick = () => { el.querySelector(".talk-chosen").remove(); el.querySelector(".talk-pick").hidden = false; };
-        el.querySelectorAll('input[type="radio"]').forEach((r) => (r.onchange = () => { other.hidden = r.value !== "other" || !r.checked; }));
-        if (q) q.oninput = () => { const t = q.value.toLowerCase(); el.querySelectorAll(".talks .talk-row").forEach((row) => (row.hidden = !row.textContent.toLowerCase().includes(t))); };
-        const get = () => { const r = el.querySelector('input[type="radio"]:checked'); if (!r) return null; if (r.value === "other") return other.value.trim() ? { title: other.value.trim(), other: true } : null; const t = talks[+r.value]; return { title: t.title, path: t.path || "" }; };
+        const fillMins = (t) => { const m = document.querySelector('[data-f="mins"] input'); if (m && t && t.minutes && !m.value) m.value = t.minutes; };
+        el.querySelectorAll('input[type="radio"]').forEach((r) => (r.onchange = () => { other.hidden = r.value !== "other"; if (r.value !== "other") fillMins(talks[+r.value]); }));
+        if (q) q.oninput = () => { const t = q.value.toLowerCase(); el.querySelectorAll(".talks .talk-row").forEach((row) => (row.hidden = !row.dataset.s.includes(t))); el.querySelectorAll(".talks .talk-sec").forEach((h) => (h.hidden = !!t)); };
+        if (cur.minutes) [0, 300, 900].forEach((ms) => setTimeout(() => fillMins(cur), ms));
+        const get = () => { const r = el.querySelector('input[type="radio"]:checked'); if (!r) return cur.title && !cur.other ? cur : null; if (r.value === "other") return other.value.trim() ? { title: other.value.trim(), other: true } : null; const t = talks[+r.value]; return { title: t.title, path: t.path || "", ref: t.ref || "", rev: t.rev || "", minutes: t.minutes || 0 }; };
         return { el, get, check: () => (f.required && !get() ? "Pick the talk (or Other topic and type it)" : "") };
       }
       case "confirm": {
@@ -666,15 +677,17 @@
         const add = (p) => {
           const row = document.createElement("div"); row.className = "ppl-row";
           row.innerHTML = '<div class="row"><input type="text" placeholder="Name" value="' + esc(p ? p.name : "") + '"><button type="button" class="link">Remove</button></div>' +
-            (f.occupation ? '<input type="text" class="ppl-occ" placeholder="Occupation (e.g. Erector, Welder)" value="' + esc(p ? p.occupation || "" : "") + '">' : "");
+            (f.company ? '<input type="text" class="ppl-co" placeholder="Company" value="' + esc(p ? p.company || "" : "BSS") + '">' : "") +
+            (f.occupation ? '<input type="text" class="ppl-occ" placeholder="' + (f.company ? "Trade / role (e.g. Erector, Slinger)" : "Occupation (e.g. Erector, Welder)") + '" value="' + esc(p ? p.occupation || "" : "") + '">' : "") +
+            (f.understood ? '<label class="ppl-und"><input type="checkbox" class="ppl-ok"' + (p && p.understood === false ? "" : " checked") + "> Understood</label>" : "");
           const pad = signaturePad("Signature"); row.appendChild(pad.el); box.appendChild(row);
-          const rec = { row, pad, sig: p ? p.sig : null, signedAt: p ? p.signedAt : null, inp: row.querySelector("input"), occ: row.querySelector(".ppl-occ") }; people.push(rec);
+          const rec = { row, pad, sig: p ? p.sig : null, signedAt: p ? p.signedAt : null, inp: row.querySelector("input"), occ: row.querySelector(".ppl-occ"), co: row.querySelector(".ppl-co"), ok: row.querySelector(".ppl-ok") }; people.push(rec);
           row.querySelector(".link").onclick = () => { row.remove(); people.splice(people.indexOf(rec), 1); };
         };
         (val || []).forEach(add); if (!val || !val.length) add();
         el.querySelector("[data-add]").onclick = () => add();
         return { el,
-          get: async () => { const out = []; for (const p of people) { const name = p.inp.value.trim(); if (!name) continue; const fresh = !p.pad.isEmpty(); out.push({ name, occupation: p.occ ? p.occ.value.trim() : undefined, sig: fresh ? await Data.putBlob(await p.pad.toBlob()) : p.sig, signedAt: fresh ? new Date().toISOString() : p.signedAt || null }); } return out; },
+          get: async () => { const out = []; for (const p of people) { const name = p.inp.value.trim(); if (!name) continue; const fresh = !p.pad.isEmpty(); out.push({ name, occupation: p.occ ? p.occ.value.trim() : undefined, company: p.co ? p.co.value.trim() : undefined, understood: p.ok ? p.ok.checked : undefined, sig: fresh ? await Data.putBlob(await p.pad.toBlob()) : p.sig, signedAt: fresh ? new Date().toISOString() : p.signedAt || null }); } return out; },
           check: () => { const named = people.filter((p) => p.inp.value.trim()); if (f.required && !named.length) return "Add at least one attendee"; const unsigned = named.find((p) => p.pad.isEmpty() && !p.sig); return unsigned ? unsigned.inp.value.trim() + " hasn't signed" : ""; } };
       }
       case "rows": {
@@ -687,7 +700,7 @@
           return '<input data-c="' + c.id + '" type="' + (c.type === "number" ? "number" : c.type === "date" ? "date" : "text") + '" placeholder="' + esc(c.label) + '" value="' + esc(v || "") + '"' + (c.type === "number" ? ' inputmode="decimal" step="any"' : "") + ">";
         };
         const draw = () => {
-          box.innerHTML = rows.map((r, i) => '<div class="rw" data-i="' + i + '"><div class="rw-n">' + (i + 1) + '</div><div class="rw-c">' + f.columns.map((c) => cell(c, r[c.id], i)).join("") + '</div><button type="button" class="link" data-del="' + i + '">✕</button></div>').join("");
+          box.innerHTML = rows.map((r, i) => '<div class="rw" data-i="' + i + '"><div class="rw-n">' + (i + 1) + '</div><div class="rw-c">' + f.columns.map((c) => cell(c, r[c.id], i)).join("") + '</div><button type="button" class="link" data-del="' + i + '" aria-label="Remove row ' + (i + 1) + '">✕</button></div>').join("");
           box.querySelectorAll(".rw").forEach((rw) => bindSeg(rw, "No"));
           box.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { collect(); rows.splice(+b.dataset.del, 1); if (!rows.length) rows.push({}); draw(); }));
         };
@@ -865,8 +878,8 @@
       else if (f.type === "checklist") { const acts = rec.values[f.id + "Actions"] || {}; body = Object.entries(v).map(([k, a]) => '<div class="cl-done ' + (a === f.badAnswer ? "bad" : "") + '"><span>' + esc(k) + (acts[k] ? '<span class="small act-done">Action: ' + esc(acts[k]) + "</span>" : "") + "</span><b>" + esc(a) + "</b></div>").join(""); }
       else if (f.type === "yesno") body = esc(v) + (rec.values[f.id + "Action"] ? '<div class="small act-done">Action: ' + esc(rec.values[f.id + "Action"]) + "</div>" : "");
       else if (f.type === "date") body = esc(fmtDay(IC.parseDate(v)))
-      else if (f.type === "talk") body = esc(v.title) + (v.other ? ' <span class="small">(other topic)</span>' : "");
-      else if (f.type === "people") body = (await Promise.all(v.map(async (p) => { const u = p.sig ? await Data.blobUrl(p.sig) : ""; return '<div class="ppl-done">' + esc(p.name) + (p.occupation ? ' <span class="small">' + esc(p.occupation) + "</span>" : "") + (p.signedAt ? ' <span class="small">' + esc(IC.fmtDay(p.signedAt)) + "</span>" : "") + (u ? '<img class="sig-img sm" src="' + u + '">' : "") + "</div>"; }))).join("");
+      else if (f.type === "talk") body = (v.ref ? "<b>" + esc(v.ref) + (v.rev ? " Rev " + esc(v.rev) : "") + "</b> " : "") + esc(v.title) + (v.other ? ' <span class="small">(other topic)</span>' : "");
+      else if (f.type === "people") body = (await Promise.all(v.map(async (p) => { const u = p.sig ? await Data.blobUrl(p.sig) : ""; return '<div class="ppl-done">' + esc(p.name) + (p.company ? ' <span class="small">' + esc(p.company) + "</span>" : "") + (p.occupation ? ' <span class="small">' + esc(p.occupation) + "</span>" : "") + (p.understood === false ? ' <span class="small bad">not understood</span>' : "") + (p.signedAt ? ' <span class="small">' + esc(IC.fmtDay(p.signedAt)) + "</span>" : "") + (u ? '<img class="sig-img sm" src="' + u + '">' : "") + "</div>"; }))).join("");
       else if (f.type === "rows") body = '<table class="tbl"><tr>' + f.columns.map((c) => "<th>" + esc(c.label) + "</th>").join("") + "</tr>" + v.map((r) => "<tr>" + f.columns.map((c) => '<td class="' + (c.badAnswer && r[c.id] === c.badAnswer ? "bad" : "") + '">' + esc(r[c.id] || "") + "</td>").join("") + "</tr>").join("") + "</table>";
       else if (f.type === "inspect") {
         const snags = await Data.list("snags", "team");
@@ -1006,16 +1019,22 @@
   // operative signs (supervisors and managers run it on their phone or tablet).
   IC.route("toolbox", (args) => {
     const folder = args[0] ? decodeURIComponent(args[0]) : "", talks = (IC.S.manifest && IC.S.manifest.toolboxTalks) || [];
-    setBar("Toolbox talks", talks.length + " available", true);
-    $("main").innerHTML = '<input type="search" class="talk-q" id="tq" placeholder="Search talks">' +
-      (talks.length ? talks.map((t, i) => '<div class="tile-row talk-item"><span class="ti safety">' + IC.ICON.hs + '</span><span><b>' + esc(t.title) + "</b>" + (t.issued ? '<span class="small">Updated ' + esc(fmtDate(t.issued)) + "</span>" : "") + "</span>" +
-        (t.path ? '<a class="btn sm" href="#/view/_toolbox/' + encodeURIComponent(t.path) + '">Read</a>' : "") + '<button class="btn sm primary" data-use="' + i + '">Deliver</button></div>').join("")
-        : '<div class="empty small">No toolbox talks from the office yet.</div>') +
-      '<div class="section-h">Something else</div><button class="btn block" data-use="other">Another topic</button>';
-    $("tq").oninput = (e) => { const q = e.target.value.toLowerCase(); document.querySelectorAll(".talk-item").forEach((r) => (r.hidden = !r.textContent.toLowerCase().includes(q))); };
+    const reg = talks.find((t) => t.rev);
+    setBar("Toolbox talks", talks.length + " talks" + (reg ? " · Rev " + reg.rev + (reg.reviewDue ? " · review " + reg.reviewDue : "") : ""), true);
+    let lastSec = null;
+    $("main").innerHTML = '<input type="search" class="talk-q" id="tq" placeholder="Search: title, ref or old talk (Talk 72)">' +
+      (talks.length ? talks.map((t, i) => {
+        const head = t.section && t.section !== lastSec ? '<div class="section-h talk-sec">' + esc((lastSec = t.section)) + "</div>" : "";
+        return head + '<div class="tile-row talk-item" data-s="' + esc([t.ref, t.title, t.replaces, t.who, t.section].join(" ").toLowerCase()) + '"><span class="ti safety">' + (t.ref ? '<b class="talk-ref">' + esc(t.ref.replace(/^BSS-TBT-/, "")) + "</b>" : IC.ICON.hs) + '</span><span><b>' + esc(t.title) + "</b>" +
+          '<span class="small">' + esc([t.minutes ? "About " + t.minutes + " min" : "", t.who || "", t.rev ? "Rev " + t.rev : !t.ref && t.issued ? "Updated " + fmtDate(t.issued) : ""].filter(Boolean).join(" · ")) + "</span>" +
+          (t.replaces ? '<span class="small talk-rep">Replaces: ' + esc(t.replaces) + "</span>" : "") + "</span>" +
+          '<span class="talk-btns">' + (t.path ? '<a class="btn sm" href="#/view/_toolbox/' + encodeURIComponent(t.path) + '">Read</a>' : "") + '<button class="btn sm primary" data-use="' + i + '">Deliver</button></span></div>';
+      }).join("") : '<div class="empty small">No toolbox talks from the office yet.</div>') +
+      '<div class="section-h">Something else</div><button class="btn block" data-use="other">Client or job-specific briefing</button>';
+    $("tq").oninput = (e) => { const q = e.target.value.toLowerCase(); document.querySelectorAll(".talk-item").forEach((r) => (r.hidden = !r.dataset.s.includes(q))); document.querySelectorAll(".talk-sec").forEach((h) => (h.hidden = !!q)); };
     document.querySelectorAll("[data-use]").forEach((b) => (b.onclick = () => {
       const t = talks[+b.dataset.use];
-      IC.LS.set("talkPrefill", b.dataset.use === "other" ? { other: true, title: "" } : { title: t.title, path: t.path || "" });
+      IC.LS.set("talkPrefill", b.dataset.use === "other" ? { other: true, title: "" } : { title: t.title, path: t.path || "", ref: t.ref || "", rev: t.rev || "", minutes: t.minutes || 0 });
       location.hash = "#/form-new/toolbox" + (folder ? "/" + encodeURIComponent(folder) : "");
     }));
   });

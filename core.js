@@ -182,6 +182,62 @@
       // demo crane hires on 2514/021: today, and a second visit in two days' time
       const dd = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return isoDate(x); };
       if (mj && !mj.cranes) mj.cranes = [{ description: "50t mobile crane", supplier: "Example Crane Hire", onHire: dd(0), offHire: dd(0) }, { description: "50t mobile crane", supplier: "Example Crane Hire", onHire: dd(2), offHire: dd(2) }];
+      // demo deliveries on our van (25 Nov), as DriverDeliveries.cs publishes them: a two-drop run today, one tomorrow
+      if (!m.deliveries) {
+        const it = (mark, section, qty, length, kg) => ({ mark, section, qty, length, kg, finish: "Primed" });
+        const base = { driver: "Ryan Cole", driverEmail: "r.cole@example.com", vehicle: "BN70 XRT (7.5t dropside)", from: "BSS works", status: "Raised", held: "" };
+        m.deliveries = [
+          Object.assign({}, base, { id: 9101, noteNo: "2514/021-DN04", fileKey: "2514-021-DN04", routeKey: "r1", jobNumber: "2514/021", folder: "2514-021", project: "Unit 4 frame and mezzanine", date: dd(0), slot: "AM",
+            to: "Example Retail Park", toType: "Site", address: "Unit 4, Example Retail Park, Sample Road, Bolton BL1 0XX", contact: "Site manager (example)", phone: "07700 900123", orderRef: "PO-EX-1182",
+            description: "Mezzanine beams and trimmers. Offload by site telehandler.", leg: 1, legs: 2, pieces: 9, kg: 1840, pdf: "_deliveries/2514-021-DN04.pdf",
+            items: [it("B101", "254x146x31 UB", 4, 6200, 769), it("B102", "203x133x25 UB", 3, 4800, 360), it("T201", "152x89x16 UB", 2, 3100, 99), it("FP1", "PL 10 fittings (bag)", 1, 0, 12)] }),
+          Object.assign({}, base, { id: 9102, noteNo: "2514/021-DN05", fileKey: "2514-021-DN05", routeKey: "r1", jobNumber: "2514/021", folder: "2514-021", project: "Unit 4 frame and mezzanine", date: dd(0), slot: "PM",
+            from: "Example Retail Park", to: "Example Galvanisers", toType: "Galvaniser", address: "Example Galvanisers, Works Lane, Wigan WN1 0XX", contact: "Goods in", phone: "01942 000000", orderRef: "GAL-EX-221",
+            description: "Return leg: stair stringers to the galvaniser.", leg: 2, legs: 2, pieces: 2, kg: 410, pdf: "_deliveries/2514-021-DN05.pdf", items: [it("ST1", "260x75 PFC stringer", 2, 4200, 410)] }),
+          Object.assign({}, base, { id: 9103, noteNo: "2530/011-DN02", fileKey: "2530-011-DN02", routeKey: "r3", jobNumber: "2530/011", folder: "2530-011", project: "Link bridge", date: dd(1), slot: "07:30",
+            to: "Northgate School", toType: "Site", address: "Northgate School, Example Avenue, Bury BL9 0XX", contact: "Site manager (example)", phone: "07700 900456", orderRef: "SBG-0456",
+            description: "Bridge bracing and cleats.", leg: 1, legs: 1, pieces: 14, kg: 620, pdf: "_deliveries/2530-011-DN02.pdf", items: [it("BR1", "100x100x8 SHS", 6, 3600, 486), it("C1", "Cleats (bag)", 8, 0, 134)] }),
+          Object.assign({}, base, { id: 9104, noteNo: "2522/004-DN07", fileKey: "2522-004-DN07", routeKey: "r2", jobNumber: "2522/004", folder: "2522-004", project: "Canopy steelwork", date: dd(0), slot: "13:30",
+            to: "Riverside Depot", toType: "Site", address: "Riverside Depot, Example Way, Salford M5 0XX", contact: "Gate security (example)", phone: "0161 000 0000", orderRef: "DRS-7731",
+            description: "Canopy purlins. Book in at the gate; site induction needed.", leg: 1, legs: 1, pieces: 12, kg: 540, pdf: "_deliveries/2522-004-DN07.pdf", items: [it("P1", "Z175 purlin", 10, 5400, 480), it("SR1", "Sag rods (bundle)", 2, 1200, 60)] })
+        ];
+      }
+      // demo driver runs (25 Nov): the office's order for the day, with stops that need no delivery note
+      if (!m.runs) {
+        const st = (id, kind, place, o) => Object.assign({ id, kind, place, fileKey: "RUN-" + id, done: false, doneAt: "", contact: "", phone: "", slot: "", orderRef: "", what: "", jobNumber: "" }, o);
+        m.runs = [
+          { date: dd(0), driver: "Ryan Cole", driverEmail: "r.cole@example.com", stops: [
+            st(501, "Collection from supplier", "Example Steel Stockholders", { slot: "07:00", address: "Example Steel Stockholders, Unit 9, Mill Lane, Bolton BL2 0XX", phone: "01204 000000", jobNumber: "2514/021", orderRef: "PO-EX-1190", what: "6 no. 203x133x25 UB, 6 m lengths (on our order)", returnTo: "2514-021/08 - Purchase Orders" }),
+            { id: 502, seq: 2, kind: "note", noteId: 9101 }, { id: 503, seq: 3, kind: "note", noteId: 9102 },
+            st(504, "Drop to supplier", "Example Bolt Supplies", { slot: "12:30", address: "Example Bolt Supplies, Trade Park, Wigan WN2 0XX", what: "Return 2 boxes M20 8.8 bolts (wrong grade)", returnTo: "_runs/" + dd(0) }),
+            { id: 505, seq: 5, kind: "note", noteId: 9104 },
+            st(506, "Other", "Fuel and van wash", { slot: "15:30", address: "", what: "Fuel up and wash the van", returnTo: "_runs/" + dd(0) })] },
+          { date: dd(1), driver: "Ryan Cole", driverEmail: "r.cole@example.com", stops: [
+            { id: 507, seq: 1, kind: "note", noteId: 9103 },
+            st(508, "Drop to site", "Riverside Depot", { slot: "PM", jobNumber: "2522/004", address: "Riverside Depot, Example Way, Salford M5 0XX", contact: "Gate security (example)", what: "Torque wrench and 2 boxes of fixings for the erectors", returnTo: "2522-004/05 - Delivery Notes" })] }
+        ];
+      }
+      // demo drawing queries (30 Nov), as DrawingQueryPublish.cs sends them: one answered for the welder, one with the office
+      if (!m.queries) {
+        const ago = (h) => new Date(Date.now() - h * 36e5).toISOString().slice(0, 19);
+        m.queries = [
+          { key: "DQ-DEMO-0001", jobFolder: "2514-021", jobNumber: "2514/021", drawing: "B101 Rev A.pdf", reason: "Dimension missing", note: "No setting-out to the first hole on the end plate.", raisedBy: "Tom Reid", email: "t.reid@example.com", raisedAt: ago(26), status: "Answered", answer: "45 mm from the top of the plate, same as B102. Rev B with the dimension added goes out today.", answeredBy: "Drawing office", answeredAt: ago(3) },
+          { key: "DQ-DEMO-0002", jobFolder: "2514-021", jobNumber: "2514/021", drawing: "C101 Rev A.pdf", reason: "Need another view", note: "Section through the cap plate please.", raisedBy: "Chris Dale", email: "c.dale@example.com", raisedAt: ago(2), status: "Open", answer: "", answeredBy: "", answeredAt: "" }
+        ];
+      }
+      // demo site diaries (30 Nov), as SiteDiaryPublish.cs sends them: yesterday's and today's days on 2514/021, one confirmed
+      if (!m.diaries) {
+        const wd = (n) => { const x = new Date(); x.setDate(x.getDate() + n); while (!(x.getDay() % 6)) x.setDate(x.getDate() - 1); return isoDate(x); };
+        const day = (date, o) => Object.assign({ jobFolder: "2514-021", jobNumber: "2514/021", date, description: "Unit 4 frame and mezzanine", site: "Example Business Park, Bolton BL1 0XX", start: "07:30", deliveries: [], note: "", confirmedBy: "", confirmedAt: "" }, o);
+        const plant = [{ description: "Rotating telehandler 26 m", number: "TH-12", supplier: "Example Plant Hire", hired: true }, { description: "MEWP 12 m scissor", number: "BSS-MEWP-03", supplier: "", hired: false }];
+        m.diaries = [
+          day(wd(-1), { am: "Cloudy, 6°C, wind W 4 m/s (9 mph)", pm: "Light rain, 8°C, wind SW 6 m/s (13 mph) gusting 11 m/s (25 mph)",
+            people: [{ name: "Sam Pearce", planned: true, hours: 9 }, { name: "Jordan Hale", planned: true, hours: 9 }, { name: "Subcontractor", planned: true, hours: null }], plant,
+            note: "Grid C columns plumbed and bolted up. Lost an hour after lunch to wind.", confirmedBy: "Sam Pearce", confirmedAt: wd(-1) + "T16:40:00Z" }),
+          day(wd(0), { am: "Clear, 3°C, wind NW 3 m/s (7 mph)", pm: "", people: [{ name: "Sam Pearce", planned: true, hours: null }, { name: "Jordan Hale", planned: true, hours: null }], plant,
+            deliveries: [{ noteNo: "2514/021-DN04", description: "Mezzanine beams and trimmers", status: "Raised" }] })
+        ];
+      }
       return m;
     },
     async blob(path) { const r = await fetch("demo/files/" + path.split("/").map(encodeURIComponent).join("/")); if (!r.ok) throw new Error("download " + r.status); return r.blob(); }
@@ -190,8 +246,8 @@
 
   // ---------------------------------------------------------------- roles: what each person sees (config.js roles)
   const DEFAULT_ROLES = {
-    Manager: ["drawings", "all-jobs", "leave", "expenses", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*"],
-    Supervisor: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "qa", "week", "crew", "model", "erect", "form:*"],
+    Manager: ["drawings", "all-jobs", "leave", "expenses", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*", "diary"],
+    Supervisor: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "qa", "week", "crew", "model", "erect", "form:*", "diary"],
     Operative: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "week", "model", "form:powra", "form:plant", "form:vehicle", "form:nearmiss", "form:ppe", "form:ncr"],
     // Workshop (the workshop's own staff; 21 Nov): clocking in and out, fabrication status, NCR; no site safety forms.
     //   fab-mark = mark lines Fabricated / Welded / Checked / Loaded   fab-correct = undo anyone's mark   fab-ready = told when a load is ready
@@ -391,21 +447,33 @@
 
     // Files for the office (e.g. completion certificates): kept on the phone and sent to the Site Returns library
     // when there's signal. In demo mode they stay on the phone and can be downloaded.
+    // Sent strictly in the order queued, one at a time, stopping at the first failure (27 Nov 2026, found by the
+    // automated tests: each queued file used to start its own upload loop, so files could go in any order or twice, and
+    // a "done" or receipt record could reach the office before its photos).
+    uploadSeq: 0,
     async queueUpload(path, blob, meta) {
       const id = uid();
-      await Store.put({ key: "up:" + id, op: "upload", path, blob, meta: meta || {}, at: new Date().toISOString(), sent: false }, "outbox");
+      await Store.put({ key: "up:" + id, op: "upload", path, blob, meta: meta || {}, at: new Date().toISOString(), order: Date.now() * 1000 + (this.uploadSeq++ % 1000), sent: false }, "outbox");
       if (!DEMO) this.flushUploads();
       this.changed();
       return id;
     },
     async uploads() { return (await Store.all("outbox")).filter((x) => x.op === "upload"); },
+    async uploadQueue() { return (await this.uploads()).filter((u) => !u.sent).sort((a, b) => (a.order || 0) - (b.order || 0) || String(a.at).localeCompare(String(b.at))); },
+    uploading: false,
     async flushUploads() {
       if (DEMO || !navigator.onLine) return;
-      for (const up of (await this.uploads()).filter((u) => !u.sent)) {
-        try { await Graph.upload(up.path, up.blob); up.sent = true; up.sentAt = new Date().toISOString(); await Store.put(up, "outbox"); }
-        catch (e) { console.warn("upload failed, will retry", e); up.error = e.message; await Store.put(up, "outbox"); }
-      }
-      this.changed();
+      if (this.uploading) { this.uploadAgain = true; return; }
+      this.uploading = true;
+      try {
+        do {
+          this.uploadAgain = false;
+          for (const up of await this.uploadQueue()) {
+            try { await Graph.upload(up.path, up.blob); up.sent = true; up.sentAt = new Date().toISOString(); delete up.error; await Store.put(up, "outbox"); }
+            catch (e) { console.warn("upload failed, will retry", e); up.error = e.message; await Store.put(up, "outbox"); this.uploadAgain = false; break; }
+          }
+        } while (this.uploadAgain);
+      } finally { this.uploading = false; this.changed(); }
     },
 
     flushing: false,
@@ -444,6 +512,7 @@
     { id: "fabricator", name: "Tom Reid", email: "t.reid@example.com", role: "Fabricator/Welder", leaveAllowance: 22 },
     { id: "wsdirector", name: "Gary Holt", email: "g.holt@example.com", role: "Workshop Director", leaveAllowance: 25 }, // workshop company director only (23 Nov)
     { id: "hradmin", name: "Kate Bennett", email: "k.bennett@example.com", role: "HR Admin", leaveAllowance: 25 }, // office / HR (23 Nov)
+    { id: "driver", name: "Ryan Cole", email: "r.cole@example.com", role: "Van Driver", leaveAllowance: 25 }, // one of our van drivers (25 Nov)
     { id: "screens", name: "Workshop screen", email: "screens@example.com", role: "Screens", leaveAllowance: 0 }
   ];
   const Demo = {
@@ -456,7 +525,7 @@
     people() {
       const ws = (r) => /^Workshop|Fabricator/.test(r);
       const all = SAMPLES.filter((x) => x.role !== "Screens").map((x) => [x.email, x.name, x.role]).concat(this.team.slice(2), this.wsTeam.filter((t) => !SAMPLES.some((x) => x.email === t[0])));
-      const vans = { "sam.carter@example.com": "BX21 KLM", "jordan.lee@example.com": "BV19 FHP" };
+      const vans = { "sam.carter@example.com": "BX21 KLM", "jordan.lee@example.com": "BV19 FHP", "r.cole@example.com": "BN70 XRT" };
       return all.map(([email, name, role]) => ({ name, email, bss: !ws(role) || role === "Workshop Director" ? !ws(role) : false, workshop: ws(role) || role === "Manager",
         roles: role === "Fabricator/Welder" ? [role, "Equipment Checker"] : [role], appAdmin: role === "Manager", manager: role === "Manager" || role === "Workshop Director" ? "No approver needed" : ws(role) ? "Paul Shaw" : "Alex Morgan",
         deputy: "", van: !!vans[email], vanReg: vans[email] || "", clocksIn: /Operative|Supervisor|Fabricator/.test(role) && role !== "Workshop Manager", notes: "" }));

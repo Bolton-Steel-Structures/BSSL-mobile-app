@@ -126,6 +126,7 @@
     if (a === "doc-new") return isAdmin() || (wsHr() && args[2]) ? docForm(args[1] || "", args[2] || "") : (location.hash = "#/hr");
     if (a === "starters") return viewStarters();
     if (a === "invite-new") return inviteForm();
+    if (a === "import") return importStaff();
     if (a === "invite") return viewInvite(args[1]);
     if (a === "absence") return viewAbsence();
     if (a === "absence-new") return absenceForm(args[1] || "");
@@ -448,14 +449,22 @@
   // ---------------------------------------------------------------- new starters: invite link and QR code
   async function viewStarters() {
     setBar("New starters", "Invite, onboard, induct", true);
-    const inv = (await invites()).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-    const st = { sent: ["Invited", "pending"], started: ["Filling it in", "pending"], completed: ["Ready to start", "approved"], activated: ["Started", "approved"], cancelled: ["Cancelled", "cancelled"] };
-    const open = inv.filter((i) => i.status !== "activated" && i.status !== "cancelled"), past = inv.filter((i) => !open.includes(i)).slice(0, 15);
-    const row = (i) => '<a class="tile-row" href="#/hr/invite/' + esc(i.id) + '"><span><b>' + esc(i.name) + '</b><span class="small">' + esc(i.area + " · starts " + fmtDay(i.startDate)) + '</span></span><span class="pill ' + st[i.status][1] + '">' + st[i.status][0] + "</span></a>";
+    const all = (await invites()).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+    const inv = all.filter((i) => i.kind !== "existing"), staff = all.filter((i) => i.kind === "existing");
+    const st = { listed: ["Not sent yet", ""], sent: ["Invited", "pending"], started: ["Filling it in", "pending"], completed: ["Ready to start", "approved"], activated: ["Started", "approved"], cancelled: ["Cancelled", "cancelled"] };
+    // onboarding tracker (30 Nov): each starter stays "on the way" until the first-day induction is signed
+    const ps = await people(), person = (i) => ps.find((p) => p.inviteId === i.id);
+    const stages = (i) => { const p = person(i); return i.kind === "existing" ? [["Link sent", i.status !== "listed"], ["Details and documents", i.status === "completed" || i.status === "activated"], ["App account", i.status === "activated"]] : [["Invited", true], ["Details and induction pack", i.status === "completed" || i.status === "activated"], ["App account", i.status === "activated"], ["First-day induction", !!(p && p.inductedAt)]]; };
+    const done = (i) => stages(i).every((x) => x[1]);
+    const open = inv.filter((i) => i.status !== "cancelled" && !done(i)), past = inv.filter((i) => !open.includes(i)).slice(0, 15);
+    const track = (i) => { const sg = stages(i), next = sg.find((x) => !x[1]); return '<span class="ob-track">' + sg.map((x) => '<i class="' + (x[1] ? "on" : "") + '" title="' + esc(x[0]) + '"></i>').join("") + '</span><span class="small">' + (next ? "Next: " + esc(next[0].toLowerCase()) : "Fully onboarded") + "</span>"; };
+    const row = (i) => '<a class="tile-row" href="#/hr/invite/' + esc(i.id) + '"><span><b>' + esc(i.name) + '</b><span class="small">' + esc(i.area + (i.kind === "existing" ? " · " + (i.mobile || "") : " · starts " + fmtDay(i.startDate))) + "</span>" + (i.status !== "cancelled" ? track(i) : "") + '</span><span class="pill ' + st[i.status][1] + '">' + st[i.status][0] + "</span></a>";
     $("main").innerHTML = '<a class="btn primary block" href="#/hr/invite-new">Invite a new starter</a>' +
       '<p class="small">They get a link (or scan a QR code) to fill in their details, right to work, cards and PPE sizes, and read and sign the induction pack on their own phone before day one. No account needed until they start.</p>' +
       '<div class="section-h">On the way</div>' + (open.length ? open.map(row).join("") : '<div class="empty small">Nobody invited.</div>') +
-      (past.length ? '<div class="section-h">Earlier</div>' + past.map(row).join("") : "");
+      (past.length ? '<div class="section-h">Earlier</div>' + past.map(row).join("") : "") +
+      (isAdmin() ? await rolloutPanel(staff, row, done) : "");
+    wireRollout(staff);
   }
 
   async function inviteForm() {
@@ -485,13 +494,14 @@
 
   async function viewInvite(id) {
     const inv = (await invites()).find((i) => i.id === id); if (!inv) { location.hash = "#/hr/starters"; return; }
-    setBar(inv.name, inv.area + " · starts " + fmtDay(inv.startDate), true);
+    const existing = inv.kind === "existing";
+    setBar(inv.name, inv.area + (existing ? " · current staff" : " · starts " + fmtDay(inv.startDate)), true);
     const url = inviteLink(inv), first = inv.name.split(" ")[0];
-    const text = "Hi " + first + ", welcome to Bolton Steel Structures. Before your first day (" + fmtDay(inv.startDate) + "), please fill in your starter details and read the induction pack here: " + url;
+    const text = existing ? rolloutText(inv) : "Hi " + first + ", welcome to Bolton Steel Structures. Before your first day (" + fmtDay(inv.startDate) + "), please fill in your starter details and read the induction pack here: " + url;
     const mob = (inv.mobile || "").replace(/\s/g, "").replace(/^0/, "44");
     const p = (await H.list("hrpeople")).find((x) => x.inviteId === inv.id);
-    $("main").innerHTML = kv([["Status", { sent: "Invited, not opened", started: "Filling it in", completed: "Done, ready to start", activated: "Started", cancelled: "Cancelled" }[inv.status]], ["Mobile", inv.mobile], ["Line manager", inv.manager], ["Link works until", fmtDate(inv.expires)]]) +
-      (inv.status === "sent" || inv.status === "started" ? '<div class="qr-box" id="qr">' + qrSvg(url) + '<div class="small">Scan with the phone camera</div></div>' +
+    $("main").innerHTML = kv([["Status", { listed: "On the roll-out list, not sent yet", sent: "Invited, not opened", started: "Filling it in", completed: "Done, ready to start", activated: "Started", cancelled: "Cancelled" }[inv.status]], ["Mobile", inv.mobile], ["Line manager", inv.manager], ["Link works until", fmtDate(inv.expires)]]) +
+      (inv.status === "listed" || inv.status === "sent" || inv.status === "started" ? '<div class="qr-box" id="qr">' + qrSvg(url) + '<div class="small">Scan with the phone camera</div></div>' +
         (mob ? '<a class="btn primary block" target="_blank" rel="noopener" href="https://wa.me/' + esc(mob) + "?text=" + encodeURIComponent(text) + '">Send on WhatsApp</a><a class="btn block" href="sms:' + esc(inv.mobile.replace(/\s/g, "")) + "?&body=" + encodeURIComponent(text) + '">Send as a text</a>' : "") +
         '<button class="btn block" id="cp">Copy the link</button><button class="btn block" id="pr">Print the QR code</button><button class="btn block" id="cx">Cancel the invite</button>' : "") +
       (p ? '<a class="btn primary block" href="#/hr/person/' + esc(p.id) + '">Open their HR record</a>' : "");
@@ -502,6 +512,129 @@
       w.document.close(); setTimeout(() => w.print(), 300);
     };
     if ($("cx")) $("cx").onclick = async () => { if (!(await IC.ask("Cancel " + first + "'s invite? The link stops working.", "Cancel invite", "Keep it"))) return; inv.status = "cancelled"; await H.save("invites", inv); IC.refreshView(); };
+  }
+
+  // ---------------------------------------------------------------- current staff: app roll-out (30 Nov 2026)
+  // "For the current employees, upload a basic csv file with surname, first name, mobile number and email; the employee
+  // then completes everything else. When we roll the app out, an option to push the onboarding to all listed employees.
+  // From there on, sending a link to a new starter will suffice."
+  // The list is read on this computer and saved to the HR store only (never iCONSTRUCTE's Access file, never GitHub).
+  // Each person gets an invite of kind "existing": the same link and form as a new starter, without the tax / right-to-
+  // work step (already on file) and with no start date. Sent by text from Azure in one go once live.
+  const ROLLOUT_ROLE = { Site: "Operative", Workshop: "Fabricator/Welder" }; // Office: set one by one
+
+  async function rolloutPanel(staff, row, done) {
+    const n = (f) => staff.filter(f).length;
+    const listed = n((i) => i.status === "listed"), waiting = n((i) => i.status === "sent" || i.status === "started"), ready = n((i) => i.status === "completed"), live = n((i) => i.status === "activated");
+    const open = staff.filter((i) => i.status !== "cancelled" && !done(i)).sort((a, b) => (a.lastName || a.name).localeCompare(b.lastName || b.name));
+    return '<div class="section-h">Current staff: app roll-out</div>' +
+      (staff.length ? '<div class="stats"><div><b>' + staff.filter((i) => i.status !== "cancelled").length + "</b><span>on the list</span></div><div><b>" + listed + "</b><span>not sent yet</span></div><div><b>" + waiting + "</b><span>filling it in</span></div><div><b>" + (ready + live) + "</b><span>done</span></div></div>" : "") +
+      '<a class="btn block" href="#/hr/import">' + (staff.length ? "Add more from a list (CSV)" : "Upload the staff list (CSV)") + "</a>" +
+      (listed ? '<button class="btn primary block" id="roSend">Send the app link to everyone not sent yet (' + listed + ")</button>" : "") +
+      (waiting ? '<button class="btn block" id="roNudge">Remind the ' + waiting + " who haven't finished</button>" : "") +
+      (ready ? '<button class="btn primary block" id="roAcct">Set up app accounts for the ' + ready + " who are done</button>" : "") +
+      (staff.length ? '<button class="btn block" id="roCsv">Download names, mobiles and links (CSV)</button>' : "") +
+      (open.length ? open.map(row).join("") : staff.length ? '<div class="empty small">Everyone on the list is set up.</div>' : '<p class="small">Upload a list of current staff (surname, first name, mobile, email) and send everyone the app link in one go. They fill in the rest themselves.</p>');
+  }
+
+  function rolloutText(i) {
+    return "Hi " + (i.firstName || i.name.split(" ")[0]) + ", Bolton Steel Structures now has its own app for timesheets, holidays, drawings and your cards. Please open this link on your phone, check your details and sign the documents (about 10 minutes): " + inviteLink(i);
+  }
+
+  function wireRollout(staff) {
+    const at = () => new Date().toISOString();
+    if ($("roSend")) $("roSend").onclick = async () => {
+      const go = staff.filter((i) => i.status === "listed");
+      if (!(await IC.ask("Text the app link to " + go.length + " people now?", "Send", "Not yet"))) return;
+      if (!DEMO) { const r = await fetch(CFG.apiBase + "/onboard/rollout/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: go.map((i) => i.id) }) }).catch(() => null); if (!r || !r.ok) { toast("Couldn't send. Try again."); return; } }
+      for (const i of go) { i.status = "sent"; i.sentAt = at(); await H.save("invites", i); }
+      toast(DEMO ? "Demo: " + go.length + " marked as sent (texts go from Azure once live)" : go.length + " texts sent"); IC.refreshView();
+    };
+    if ($("roNudge")) $("roNudge").onclick = async () => {
+      const go = staff.filter((i) => i.status === "sent" || i.status === "started");
+      if (!(await IC.ask("Send a reminder text to " + go.length + " people?", "Send", "Not yet"))) return;
+      if (!DEMO) { const r = await fetch(CFG.apiBase + "/onboard/rollout/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: go.map((i) => i.id), reminder: true }) }).catch(() => null); if (!r || !r.ok) { toast("Couldn't send. Try again."); return; } }
+      for (const i of go) { i.remindedAt = at(); await H.save("invites", i); }
+      toast(DEMO ? "Demo: reminders marked as sent" : "Reminders sent");
+    };
+    if ($("roAcct")) $("roAcct").onclick = async () => {
+      const ps = await H.list("hrpeople"), go = staff.filter((i) => i.status === "completed");
+      const auto = go.filter((i) => ROLLOUT_ROLE[i.area]), office = go.filter((i) => !ROLLOUT_ROLE[i.area]);
+      if (!(await IC.ask("Set up " + auto.length + " app accounts: site staff as Operative, workshop staff as Fabricator/Welder. You can change anyone's role afterwards." + (office.length ? " " + office.length + " office staff are set up one by one (open each person)." : ""), "Set up", "Cancel"))) return;
+      if (!DEMO) { const r = await fetch(CFG.apiBase + "/onboard/rollout/activate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: auto.map((i) => i.id) }) }).catch(() => null); if (!r || !r.ok) { toast("Couldn't set up the accounts. Try again."); return; } toast(auto.length + " accounts set up"); IC.refreshView(); return; }
+      for (const i of auto) {
+        const p = ps.find((x) => x.inviteId === i.id); if (!p) continue;
+        const user = (i.email && /@/.test(i.email) ? i.email : (i.firstName + "." + i.lastName).toLowerCase().replace(/[^a-z.]/g, "") + "@example.com").toLowerCase();
+        for (const sg of (await H.list("hrsigns")).filter((x) => x.user === "invite:" + i.id)) { sg.user = user; await H.save("hrsigns", sg); }
+        for (const c of p.onboardCards || []) await Data.save("cards", Object.assign({}, c, { user, userName: name(p), status: "current" }));
+        Object.assign(p, { user, appRole: ROLLOUT_ROLE[i.area], role: p.role || ROLLOUT_ROLE[i.area], status: "active", activatedBy: Data.profile.name, activatedAt: at(), onboardCards: [] });
+        await H.save("hrpeople", p); i.status = "activated"; await H.save("invites", i);
+      }
+      toast("Demo: " + auto.length + " accounts set up"); IC.refreshView();
+    };
+    if ($("roCsv")) $("roCsv").onclick = () => {
+      const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+      const rows = [["Surname", "First name", "Mobile", "Area", "Status", "Link", "Text message"]].concat(staff.filter((i) => i.status !== "cancelled").map((i) => [i.lastName, i.firstName, i.mobile, i.area, i.status, inviteLink(i), rolloutText(i)]));
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(q).join(",")).join("\r\n")], { type: "text/csv" })); a.download = "BSS app roll-out links.csv"; a.click();
+    };
+  }
+
+  // the CSV: Surname, First name, Mobile, Email (any order, header row needed; Area optional: Site / Workshop / Office)
+  function parseCsv(text) {
+    text = text.replace(/^\ufeff/, "");
+    const sep = (text.split(/\r?\n/)[0].match(/;/g) || []).length > (text.split(/\r?\n/)[0].match(/,/g) || []).length ? ";" : ",";
+    const rows = []; let row = [], cell = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; continue; }
+      if (c === '"') q = true; else if (c === sep) { row.push(cell); cell = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); cell = ""; if (row.some((x) => x.trim())) rows.push(row); row = []; } else cell += c;
+    }
+    row.push(cell); if (row.some((x) => x.trim())) rows.push(row);
+    return rows;
+  }
+  const normMobile = (m) => { let d = String(m || "").replace(/[^\d+]/g, ""); if (d.startsWith("+44")) d = "0" + d.slice(3); else if (d.startsWith("44") && d.length === 12) d = "0" + d.slice(2); return d; };
+  const fmtMobile = (d) => (d.length === 11 ? d.slice(0, 5) + " " + d.slice(5) : d);
+
+  async function importStaff() {
+    setBar("Upload the staff list", "Current staff: app roll-out", true);
+    if (!isAdmin()) { location.hash = "#/hr/starters"; return; }
+    const tpl = "Surname,First name,Mobile,Email,Area\r\nSample,Alex,07700 900123,alex.sample@example.com,Site\r\n";
+    $("main").innerHTML = '<div class="card"><p>A spreadsheet saved as <b>CSV</b>, one person per row, with a heading row: <b>Surname, First name, Mobile, Email</b>. An <b>Area</b> column (Site, Workshop or Office) is optional.</p>' +
+      '<p class="small">The list is read on this computer and goes to the HR records only. Each person then checks their details, adds their emergency contact, cards and PPE sizes, and signs the documents themselves.</p>' +
+      '<button class="btn block" id="imTpl">Download a blank template</button>' + select("imArea", "Area for anyone without one", AREAS, "Site", false) +
+      '<label class="btn primary block">Choose the CSV file<input type="file" id="imFile" accept=".csv,text/csv" hidden></label></div><div id="imOut"></div>';
+    $("imTpl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([tpl], { type: "text/csv" })); a.download = "BSS staff list template.csv"; a.click(); };
+    $("imFile").onchange = async (e) => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      const rows = parseCsv(await f.text()); if (rows.length < 2) { toast("No rows found under the heading row"); return; }
+      const h = rows[0].map((x) => x.trim().toLowerCase().replace(/[^a-z]/g, ""));
+      const col = (...names) => h.findIndex((x) => names.includes(x));
+      const cS = col("surname", "lastname", "familyname"), cF = col("firstname", "forename", "givenname", "first"), cM = col("mobile", "mobilenumber", "phone", "mobileno", "tel"), cE = col("email", "emailaddress"), cA = col("area", "department", "dept");
+      if (cS < 0 || cF < 0 || cM < 0) { toast("The heading row needs Surname, First name and Mobile"); return; }
+      const have = await invites(), ps = await people();
+      const seenM = new Set(), seenE = new Set();
+      const list = rows.slice(1).map((r) => {
+        const x = { lastName: (r[cS] || "").trim(), firstName: (r[cF] || "").trim(), mobile: normMobile(r[cM]), email: cE >= 0 ? (r[cE] || "").trim().toLowerCase() : "", area: cA >= 0 ? AREAS.find((a) => a.toLowerCase() === String(r[cA] || "").trim().toLowerCase()) || "" : "" };
+        x.area = x.area || val("imArea");
+        x.problem = !x.firstName || !x.lastName ? "Name missing" : !/^0?7\d{9}$/.test(x.mobile) ? "Mobile missing or not a UK mobile" : x.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.email) ? "Email doesn't look right" :
+          seenM.has(x.mobile) ? "Same mobile as someone above" : x.email && seenE.has(x.email) ? "Same email as someone above" :
+          have.some((i) => i.status !== "cancelled" && normMobile(i.mobile) === x.mobile) || ps.some((p) => normMobile(p.mobile) === x.mobile && p.status !== "leaver") ? "Already on the list" : "";
+        if (x.mobile) seenM.add(x.mobile); if (x.email) seenE.add(x.email);
+        return x;
+      });
+      const ok = list.filter((x) => !x.problem);
+      $("imOut").innerHTML = '<div class="section-h">' + ok.length + " to add" + (list.length - ok.length ? ", " + (list.length - ok.length) + " to fix" : "") + "</div>" +
+        '<div class="scroll-x"><table class="tbl"><thead><tr><th>Surname</th><th>First name</th><th>Mobile</th><th>Email</th><th>Area</th><th></th></tr></thead><tbody>' +
+        list.map((x) => "<tr" + (x.problem ? ' class="bad"' : "") + "><td>" + esc(x.lastName) + "</td><td>" + esc(x.firstName) + "</td><td>" + esc(fmtMobile(x.mobile)) + "</td><td>" + esc(x.email) + "</td><td>" + esc(x.area) + "</td><td>" + (x.problem ? '<span class="pill declined">' + esc(x.problem) + "</span>" : '<span class="pill approved">OK</span>') + "</td></tr>").join("") + "</tbody></table></div>" +
+        (list.length - ok.length ? '<p class="small">Rows to fix are left out. Correct them in the spreadsheet and upload it again: anyone already added is skipped.</p>' : "") +
+        (ok.length ? '<button class="btn primary block" id="imGo">Add ' + ok.length + " to the roll-out list</button>" : "");
+      if ($("imGo")) $("imGo").onclick = async () => {
+        $("imGo").disabled = true;
+        const exp = new Date(); exp.setDate(exp.getDate() + 60);
+        for (const x of ok) await H.save("invites", { kind: "existing", token: randomToken(), name: x.firstName + " " + x.lastName, firstName: x.firstName, lastName: x.lastName, mobile: fmtMobile(x.mobile), email: x.email, personalEmail: "", area: x.area, role: "", startDate: "", status: "listed", createdBy: Data.profile.name, expires: isoDate(exp) });
+        toast(ok.length + " added. Nothing has been sent yet."); location.hash = "#/hr/starters";
+      };
+    };
   }
 
   // ---------------------------------------------------------------- the new starter's side: #/join/<token> (no sign-in)
@@ -527,7 +660,9 @@
     const key = "join:" + token, st = Object.assign({ step: 0, d: {}, cards: [], signed: {} }, LS.get(key, {}));
     const keep = () => LS.set(key, st);
     const first = inv.name.split(" ")[0];
-    const STEPS = [["welcome", "Welcome"], ["about", "About you"], ["emergency", "Emergency contacts"], ["health", "Health questionnaire"], ["tax", "Tax and right to work"], ["cards", "Cards and tickets"], ["ppe", "PPE sizes"], ["sign", "Read and sign"]];
+    const existing = inv.kind === "existing"; // current staff on the app roll-out: tax and right to work are already on file
+    if (existing && !st.d.firstName) Object.assign(st.d, { firstName: inv.firstName || "", lastName: inv.lastName || "", mobile: inv.mobile || "", personalEmail: inv.email || "" });
+    const STEPS = [["welcome", "Welcome"], ["about", "About you"], ["emergency", "Emergency contacts"], ["health", "Health questionnaire"], ["tax", "Tax and right to work"], ["cards", "Cards and tickets"], ["ppe", "PPE sizes"], ["sign", "Read and sign"]].filter((x) => !(existing && x[0] === "tax"));
     const K = (n) => STEPS[n][0];
 
     const draw = () => {
@@ -535,7 +670,10 @@
       const head = s ? '<div class="small">Step ' + s + " of " + (STEPS.length - 1) + " · " + STEPS[s][1] + '</div><div class="progress"><div style="width:' + Math.round((s / (STEPS.length - 1)) * 100) + '%"></div></div>' : "";
       const nav = '<div class="row">' + (s ? '<button class="btn" id="jBack">Back</button>' : "") + '<button class="btn primary" id="jNext">' + (s === STEPS.length - 1 ? "Send to Bolton Steel Structures" : s ? "Next" : "Start") + "</button></div>";
       let body = "";
-      if (K(s) === "welcome") body = '<img class="join-logo" src="icons/bss-logo.jpg" alt="Bolton Steel Structures Ltd"><h2>Welcome, ' + esc(first) + "</h2>" +
+      if (K(s) === "welcome" && existing) body = '<img class="join-logo" src="icons/bss-logo.jpg" alt="Bolton Steel Structures Ltd"><h2>Hi ' + esc(first) + "</h2>" +
+        "<p>Bolton Steel Structures now has its own app for your timesheets, holidays, drawings and cards. Before we switch it on for you, please check your details here. It takes about 10 minutes. Have these to hand:</p><ul><li>an emergency contact's name and number</li><li>your CSCS card and any other cards or tickets</li></ul>" +
+        '<p class="small">What you put here goes to Bolton Steel Structures\' HR records only, kept securely and used for your employment (see the staff privacy notice). You can stop and come back to this link later; your answers are kept on this phone until you send them.</p>';
+      else if (K(s) === "welcome") body = '<img class="join-logo" src="icons/bss-logo.jpg" alt="Bolton Steel Structures Ltd"><h2>Welcome, ' + esc(first) + "</h2>" +
         "<p>You start on <b>" + esc(fmtDay(inv.startDate)) + "</b>" + (inv.role ? " as " + esc(inv.role) : "") + (inv.area ? " (" + esc(inv.area.toLowerCase()) + ")" : "") + ".</p>" +
         "<p>Before then, please fill this in on your phone. It takes about 15 minutes. Have these to hand:</p><ul><li>your National Insurance number</li><li>your passport, or your Home Office share code</li><li>your CSCS card and any other cards or tickets</li><li>an emergency contact's name and number</li></ul>" +
         '<p class="small">What you put here goes to Bolton Steel Structures\' HR records only, kept securely and used for your employment (see the staff privacy notice in the induction pack). You can stop and come back to this link later; your answers are kept on this phone until you send them.</p>';
@@ -644,7 +782,7 @@
     };
     draw();
   }
-  const doneHtml = (inv) => '<div class="card"><img class="join-logo" src="icons/bss-logo.jpg" alt="Bolton Steel Structures Ltd"><h2>Thanks, ' + esc(inv.name.split(" ")[0]) + "</h2>" +
+  const doneHtml = (inv) => inv.kind === "existing" ? '<div class="card"><img class="join-logo" src="icons/bss-logo.jpg" alt="Bolton Steel Structures Ltd"><h2>Thanks, ' + esc(inv.name.split(" ")[0]) + "</h2><p>That's all sent. You'll get a text when the app is switched on for you, with how to sign in: just your mobile number and a code.</p></div>" : '<div class="card"><img class="join-logo" src="icons/bss-logo.jpg" alt="Bolton Steel Structures Ltd"><h2>Thanks, ' + esc(inv.name.split(" ")[0]) + "</h2>" +
     "<p>That's all sent. See you on <b>" + esc(fmtDay(inv.startDate)) + "</b>" + (inv.reportTo ? ". Report to " + esc(inv.reportTo) : "") + ".</p>" + (inv.message ? '<div class="note">' + esc(inv.message) + "</div>" : "") +
     "<p>On your first day, bring:</p><ul><li>the original of your right-to-work document</li><li>your CSCS card and other cards</li><li>your P45, if you have one</li></ul><p>We'll set up the iCONSTRUCTE Site app on your phone and go through the company induction with you.</p></div>";
 
@@ -728,8 +866,8 @@
       step(!due, due ? "Read and sign " + due + " document" + (due > 1 ? "s" : "") : "Documents signed", due ? "Company policies, in My HR" : "Nothing waiting", due ? "#/hr/me" : "") +
       step(standalone, standalone ? "The app is on your home screen" : "Put the app on your home screen", standalone ? "Open it from there each day" : ios ? "In Safari: tap Share, then Add to Home Screen" : "In Chrome: tap the ⋮ menu, then Add to Home screen (or Install app)", "") +
       (can("time") ? '<p class="small">When you check in on site, your phone will ask to share your location. Say yes: it is only taken at check-in and check-out.</p>' : "") +
-      '<button class="btn primary block" id="wGo">Take me to Home</button>';
-    $("wGo").onclick = () => { LS.set("welcomed:" + p.email, true); location.hash = "#/"; };
+      '<button class="btn primary block" id="wGo">Show me around</button>';
+    $("wGo").onclick = () => { LS.set("welcomed:" + p.email, true); location.hash = "#/"; if (IC.Help) setTimeout(IC.Help.tourOnce, 300); };
   });
 
   IC.HR = { join, homeCounts, ensureDemo, isAdmin, me: () => myRecord() };

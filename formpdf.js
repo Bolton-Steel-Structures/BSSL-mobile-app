@@ -28,52 +28,76 @@
     return null;
   }
 
-  // Toolbox talk (23 Nov): printed in the layout of BSS's paper Toolbox Talk Briefing Register
+  // Toolbox talk (23 Nov; Rev A talks 25 Nov 2026): printed in the layout of the talk's "Attendance and sign-off"
+  // sheet in the BSS Toolbox Talk Handbook Rev A: talk ref and rev, date, job, site / client, delivered by and signature,
+  // the three check questions asked, points covered, the attendance table (no., name, company, trade / role, signature,
+  // understood) and questions raised / actions / absentees. Photos follow.
   async function register(rec) {
-    const v = rec.values || {}, { jsPDF } = window.jspdf, doc = new jsPDF({ unit: "mm", format: "a4" });
-    const M = 20, R = 190, cols = [[M, 26, "DATE"], [M + 26, 52, "NAME"], [M + 78, 42, "OCCUPATION"], [M + 120, 50, "SIGNATURE"]];
-    let y = 15;
-    const lg = await logo();
-    if (lg) { const h = 18, w = (lg.w / lg.h) * h; doc.addImage(lg.data, "JPEG", 105 - w / 2, y, w, h); }
-    y += 28; doc.setFont("times", "bold"); doc.setFontSize(12); doc.setTextColor(0, 0, 0);
-    doc.text("Toolbox Talk Briefing Register", 105, y, { align: "center" }); doc.line(105 - 30, y + 1, 105 + 30, y + 1);
-    y += 12; doc.setFontSize(11); doc.text("Subject: ", M, y); doc.setFont("times", "normal");
-    doc.text(doc.splitTextToSize((v.talk && v.talk.title) || "", R - M - 20), M + 18, y);
-    const job = IC.jobByFolder(rec.jobFolder) || {};
-    if (rec.jobNumber) { y += 6; doc.setFont("times", "bold"); doc.text("Job: ", M, y); doc.setFont("times", "normal"); doc.text(rec.jobNumber + (job.site ? " · " + job.site : ""), M + 18, y); }
-    y += 10; doc.setFontSize(10.5);
-    const st = doc.splitTextToSize("To confirm the briefing on the above subject has been held and understood, all operatives involved must sign below.", R - M);
-    doc.text(st, M, y); y += st.length * 5 + 4;
-    const rowH = 11, people = v.attendees || [], brief = v.date ? IC.parseDate(v.date) : new Date(rec.submittedAt || rec.updatedAt);
-    const headRow = () => { doc.setFont("times", "bold"); doc.setFontSize(10); cols.forEach(([x, w, h]) => { doc.rect(x, y, w, 7); doc.text(h, x + 2, y + 5); }); y += 7; doc.setFont("times", "normal"); };
+    const v = rec.values || {}, talk = v.talk || {}, { jsPDF } = window.jspdf, doc = new jsPDF({ unit: "mm", format: "a4" });
+    const M = 15, R = 195, W = R - M, BOTTOM = 277;
+    const job = IC.jobByFolder(rec.jobFolder) || {}, co = (IC.S.manifest && IC.S.manifest.company) || {};
+    const brief = v.date ? IC.parseDate(v.date) : new Date(rec.submittedAt || rec.updatedAt);
+    const refRev = talk.ref ? talk.ref + (talk.rev ? " · Rev " + talk.rev : "") : "Client / job-specific briefing";
+    const t = (str, x, y, size, style, opts) => { doc.setFont("helvetica", style || "normal"); doc.setFontSize(size); doc.setTextColor(33, 33, 33); doc.text(Array.isArray(str) ? str : String(str == null ? "" : str), x, y, opts || {}); };
+    const footer = () => {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(110, 110, 110);
+      doc.text([co.name || "Bolton Steel Structures Ltd"].concat(co.lines || []).join(" · "), 105, 287, { align: "center" });
+      doc.text(refRev + " · completed in the iCONSTRUCTE Site app", 105, 291, { align: "center" });
+    };
+    const header = async () => {
+      const lg = await logo();
+      if (lg) { const h = 13, w = Math.min(60, (lg.w / lg.h) * h); doc.addImage(lg.data, "JPEG", M, 12, w, h); }
+      t("TOOLBOX TALK", R, 17, 11, "bold", { align: "right" }); t(refRev, R, 22, 9, "normal", { align: "right" });
+    };
+    await header();
+    let y = 36;
+    t("ATTENDANCE AND SIGN-OFF", M, y, 9, "bold"); y += 7;
+    const tl = doc.splitTextToSize(talk.title || "", W); doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.text(tl, M, y); y += tl.length * 6.5 + 2;
+    // the details grid
+    const cell = (label, value, x, w, h) => { doc.setDrawColor(150); doc.setLineWidth(0.2); doc.rect(x, y, w, h); t(label, x + 2, y + 4.2, 7.5, "bold"); const l = doc.splitTextToSize(String(value || ""), w - 4); t(l, x + 2, y + 9, 9.5); };
+    const half = W / 2;
+    cell("Talk ref", refRev, M, half, 13); cell("Date", fmtDate(brief), M + half, half, 13); y += 13;
+    cell("Job no.", rec.jobNumber || "", M, half, 13); cell("Site / client", [job.site, job.customer].filter(Boolean).join(" · "), M + half, half, 13); y += 13;
+    cell("Delivered by", (v.by || rec.userName || "") + (v.mins ? "   (" + v.mins + " min)" : ""), M, half, 16); cell("Signature", "", M + half, half, 16);
+    const bs = v.bySig ? await imageFor(v.bySig, 500) : null;
+    if (bs) { const h = 10, w = Math.min(half - 30, (bs.w / bs.h) * h); doc.addImage(bs.data, "JPEG", M + half + 22, y + 4, w, h); }
+    y += 20;
+    t("Ask the team (check understanding): the three questions on the talk's sign-off sheet asked and understood: " + (v.asked ? "Yes" : "Not confirmed"), M, y, 8.5, "bold"); y += 6;
+    // points covered
+    const pl = doc.splitTextToSize(v.points || "", W - 4), ph = Math.max(16, pl.length * 4.2 + 9);
+    doc.rect(M, y, W, ph); t("Points covered for this site or job", M + 2, y + 4.5, 7.5, "bold"); t(pl, M + 2, y + 9.5, 9); y += ph + 4;
+    doc.setFont("helvetica", "italic"); doc.setFontSize(8.5);
+    const dec = doc.splitTextToSize("By signing below I confirm that I attended this talk, I understood it, I had the chance to ask questions, and I will work to it. If anything on site changes or does not match what was briefed, I will stop and tell my supervisor.", W);
+    t(dec, M, y, 8.5, "italic"); y += dec.length * 3.8 + 3;
+    // attendance
+    const cols = [[M, 9, "No."], [M + 9, 45, "Name (print)"], [M + 54, 30, "Company"], [M + 84, 30, "Trade / role"], [M + 114, 44, "Signature"], [M + 158, 22, "Understood"]];
+    const rowH = 10, people = v.attendees || [];
+    const headRow = () => { doc.setFillColor(235, 235, 235); doc.rect(M, y, W, 7, "F"); cols.forEach(([x, w, h]) => { doc.rect(x, y, w, 7); t(h, x + 1.5, y + 4.8, 7.5, "bold"); }); y += 7; };
     headRow();
-    const rows = Math.max(people.length, 8);
+    const rows = Math.max(people.length, 6);
     for (let i = 0; i < rows; i++) {
-      if (y + rowH > 230) { doc.addPage(); y = 20; headRow(); }
+      if (y + rowH > BOTTOM - 30) { footer(); doc.addPage(); await header(); y = 32; headRow(); }
       const p = people[i]; cols.forEach(([x, w]) => doc.rect(x, y, w, rowH));
+      t(String(i + 1), cols[0][0] + 2, y + 6.5, 9);
       if (p) {
-        doc.text(fmtDate(p.signedAt ? new Date(p.signedAt) : brief), cols[0][0] + 2, y + 7);
-        doc.text(doc.splitTextToSize(p.name || "", cols[1][1] - 4)[0], cols[1][0] + 2, y + 7);
-        doc.text(doc.splitTextToSize(p.occupation || "", cols[2][1] - 4)[0], cols[2][0] + 2, y + 7);
+        t(doc.splitTextToSize(p.name || "", cols[1][1] - 3)[0], cols[1][0] + 1.5, y + 6.5, 9);
+        t(doc.splitTextToSize(p.company || "", cols[2][1] - 3)[0], cols[2][0] + 1.5, y + 6.5, 9);
+        t(doc.splitTextToSize(p.occupation || "", cols[3][1] - 3)[0], cols[3][0] + 1.5, y + 6.5, 9);
         const im = p.sig ? await imageFor(p.sig, 400) : null;
-        if (im) { const h = rowH - 2, w = Math.min(cols[3][1] - 4, (im.w / im.h) * h); doc.addImage(im.data, "JPEG", cols[3][0] + 2, y + 1, w, h); }
+        if (im) { const h = rowH - 2, w = Math.min(cols[4][1] - 3, (im.w / im.h) * h); doc.addImage(im.data, "JPEG", cols[4][0] + 1.5, y + 1, w, h); }
+        t(p.understood === false ? "No" : "Yes", cols[5][0] + 7, y + 6.5, 9, "bold");
       }
       y += rowH;
     }
-    if (y > 225) { doc.addPage(); y = 20; }
-    y += 8; const cm = [v.points ? "Key points: " + v.points : "", v.comments || "", v.mins ? "Duration: " + v.mins + " minutes" : ""].filter(Boolean).join("\n");
-    const cl = doc.splitTextToSize(cm, R - M - 6), ch = Math.max(30, cl.length * 5 + 12);
-    doc.rect(M, y, R - M, ch); doc.setFont("times", "bold"); doc.text("Comments:", M + 3, y + 6); doc.setFont("times", "normal"); doc.text(cl, M + 3, y + 12);
-    y += ch + 14; if (y > 265) { doc.addPage(); y = 25; }
-    doc.setFont("times", "bold"); doc.text("Briefing Delivered by", M, y); doc.setFont("times", "normal"); doc.text(v.by || rec.userName || "", M + 42, y); doc.line(M + 40, y + 1, M + 120, y + 1);
-    y += 14; doc.setFont("times", "bold"); doc.text("Signature", M, y);
-    const bs = v.bySig ? await imageFor(v.bySig, 500) : null;
-    if (bs) { const h = 12, w = Math.min(50, (bs.w / bs.h) * h); doc.addImage(bs.data, "JPEG", M + 22, y - 10, w, h); }
-    doc.line(M + 20, y + 1, M + 80, y + 1);
-    doc.text("Date", M + 92, y); doc.setFont("times", "normal"); doc.text(fmtDate(brief), M + 104, y); doc.line(M + 102, y + 1, M + 150, y + 1);
+    // questions, actions, absentees
+    const ql = doc.splitTextToSize(v.comments || "", W - 4), qh = Math.max(18, ql.length * 4.2 + 9);
+    if (y + 4 + qh > BOTTOM) { footer(); doc.addPage(); await header(); y = 32; }
+    y += 4; doc.rect(M, y, W, qh); t("Questions raised, actions and anyone absent who still needs the talk", M + 2, y + 4.5, 7.5, "bold"); t(ql, M + 2, y + 9.5, 9);
+    footer();
     if ((v.photos || []).length) {
-      doc.addPage(); y = 20; doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.text("Photos", M, y); y += 6; let x = M;
+      doc.addPage(); await header(); y = 34; t("Photos", M, y, 11, "bold"); y += 6; let x = M;
       for (const id of v.photos.slice(0, 12)) { const im = await imageFor(id, 700); if (!im) continue; const w = 54, h = Math.min(40, (im.h / im.w) * w); if (x + w > R) { x = M; y += 44; } doc.addImage(im.data, "JPEG", x, y, w, h); x += w + 4; }
+      footer();
     }
     return doc.output("blob");
   }

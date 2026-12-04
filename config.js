@@ -40,9 +40,14 @@ window.SITE_CONFIG = {
   leaveYearStartMonth: 1,
   maxOffSameDay: 2,
 
-  // Mileage: HMRC approved rates for cars and vans (2026/27: 55p first 10,000 business miles, then 25p)
-  mileageRate: 0.55,
-  mileageRateOver10k: 0.25,
+  // Mileage in your own vehicle: HMRC approved mileage allowance payments (AMAPs), checked on GOV.UK 30 Nov 2026
+  // ("Travel - mileage and fuel rates and allowances", 2026 to 2027; car / van rate up from 45p, backdated to 6 April 2026).
+  // Check each April and change here: the app shows the tax year these are for.
+  mileageTaxYear: "2026 to 2027",
+  mileageRate: 0.55,            // car or van, first 10,000 business miles in the tax year
+  mileageRateOver10k: 0.25,     // car or van, each business mile over 10,000
+  mileageMotorcycle: 0.24,
+  mileageBicycle: 0.20,
 
   // What each role sees in the app (the owner to confirm with his tick-box schedule; change the lists, nothing else).
   // The role comes from the employee record in iCONSTRUCTE (Role: Manager / Supervisor / Operative).
@@ -57,8 +62,8 @@ window.SITE_CONFIG = {
   //     Safety: toolbox, plant, vehicle, lifting, handover, nearmiss, ppe (PPE request), wscheck
   //     Quality: daywork, foundation, erection, bolting, welding, snag, ncr, works, completion
   roles: {
-    Manager: ["drawings", "all-jobs", "leave", "expenses", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*", "weld-admin", "equip-review", "ws-performance"],
-    Supervisor: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "qa", "week", "crew", "model", "erect", "form:*"],
+    Manager: ["drawings", "all-jobs", "leave", "expenses", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*", "weld-admin", "equip-review", "ws-performance", "deliver-all", "diary"],
+    Supervisor: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "qa", "week", "crew", "model", "erect", "form:*", "diary"],
     Operative: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "week", "model", "form:powra", "form:plant", "form:vehicle", "form:nearmiss", "form:ppe", "form:ncr"],
     // Workshop (the workshop's own staff; 21 Nov): clocking in and out, fabrication status, NCR; no site safety forms.
     //   fab-mark = mark lines Fabricated / Welded / Checked / Loaded   fab-correct = undo anyone's mark   fab-ready = told when a load is ready
@@ -77,6 +82,10 @@ window.SITE_CONFIG = {
     //   weld-admin = assign sets, import calibration certificates, see and verify the week's check sheet
     //   ws-performance = fabrication hours against allocated hours, hours by activity, paused time (managers and directors)
     "Equipment Checker": ["form:wscheck", "equip-check"],
+    // Van Driver (25 Nov): our 2 or 3 van drivers. Delivery notes on our van with them as driver come to the phone
+    // from iCONSTRUCTE; they mark the load as left, take photos, get the customer to sign and the signed copy goes back.
+    //   deliver = my delivery notes   deliver-all = every driver's notes (managers)
+    "Van Driver": ["deliver", "leave", "expenses", "hr", "cards", "form:vehicle", "form:ppe", "form:nearmiss"],
     // Screens (21 Nov): a login for the TV screens; opens straight on the wall board, nothing else.
     //   board = can open the wall board (Directors, Workshop Manager, Workshop Supervisor, Screens)
     // HR Admin (23 Nov): the office person who runs HR; sees every employee's HR record, issues documents, sets up new starters.

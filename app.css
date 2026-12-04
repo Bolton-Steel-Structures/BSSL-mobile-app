@@ -552,7 +552,8 @@ main:has(.admin) { max-width: none; }
 .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 18px; margin-top: 10px; display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; cursor: pointer; }
 .drop.on, .drop:focus-visible { border-color: var(--accent); background: var(--bg); }
 .rng.ok { color: var(--ok); } .rng.bad { color: var(--danger, #c50f1f); font-weight: 600; }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 10px 0; } .kv dt { color: var(--muted, #666); } .kv dd { margin: 0; }
+/* scoped to the <dl> lists (welding certificates); unscoped it turned every .kv card (My HR, expenses) into a grid wider than the phone: found by the layout check, 4 Dec 2026 */
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 10px 0; } dl.kv dt { color: var(--muted, #666); } dl.kv dd { margin: 0; }
 .card.eq.bad { border-color: var(--danger, #c50f1f); } .card.eq.warn { border-color: var(--warn); }
 .card.eq .btn.sm { margin-top: 8px; }
 .stat.warn b { color: var(--warn); } .stat.bad b { color: var(--danger, #c50f1f); }
@@ -568,3 +569,69 @@ main:has(.admin) { max-width: none; }
 .eq-a { display: flex; gap: 6px; align-items: center; flex: none; }
 .ws-sheet td.pre, .ws-sheet tr.pre-row td:nth-child(2), .ws-sheet tr.pre-row td:nth-child(4), .ws-sheet tr.pre-row td:nth-child(5) { color: var(--muted, #888); font-size: 12px; white-space: nowrap; }
 .ws-sheet td.ok, .ws-sheet td.bad { white-space: nowrap; }
+/* deliveries on our van (25 Nov) */
+.dl-kv { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.dl-kv > span { flex: 0 0 84px; color: var(--sub); } .dl-kv > b { flex: 1; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.dl-held { background: #FDE7E9; color: var(--danger); padding: 8px 10px; border-radius: 8px; margin: 8px 0; }
+.dl-tbl { overflow-x: auto; } .dl-tbl .num { text-align: right; }
+.dl-btns { margin: 16px 0; } .dl-btns .btn.block + .btn.block { margin-top: 8px; }
+.sheet-panel .btn.block { margin-top: 8px; }
+/* the driver's run (25 Nov) */
+.run-days { display: flex; overflow-x: auto; margin: 4px 0 10px; max-width: 100%; }
+.run-days button { flex: none; }
+.run-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 12px; }
+.run-sum > div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 6px; text-align: center; }
+.run-sum b { display: block; font-size: 20px; } .run-sum span { font-size: 12px; color: var(--sub); }
+.run-stop { display: flex; gap: 12px; align-items: flex-start; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; color: inherit; text-decoration: none; }
+.run-stop.done { opacity: .6; }
+.run-n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--go); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.run-stop.done .run-n { background: var(--ok); }
+.run-b { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.run-load { margin: 12px 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.run-load summary { font-weight: 600; cursor: pointer; }
+.run-k { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 1px 6px; border-radius: 4px; background: var(--ok-light); color: var(--ok); margin-right: 4px; }
+.run-k.col { background: var(--amber-light); color: #8A4B00; }
+/* toolbox talks Rev A (25 Nov) */
+.talk-ref { font-size: 12px; letter-spacing: .02em; }
+.talk-rep { color: var(--sub); font-style: italic; }
+.talk-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.talks .talk-sec { margin: 10px 0 2px; }
+.ppl-und { display: flex; gap: 6px; align-items: center; margin: 4px 0; font-size: 14px; }
+.ppl-co { margin-top: 6px; }
+/* drawing queries (30 Nov 2026): big, plain buttons */
+.vtools .btn.dq-btn { background: var(--brand-orange); border-color: var(--brand-orange); color: #111; font-weight: 700; min-width: 96px; }
+.dq-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.dq-reason { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 108px; padding: 12px 8px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 16px; text-align: center; }
+.dq-reason:active { background: var(--accent-light); }
+.dq-reason svg { width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dq-pic { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 10px; background: #fff; }
+.dq-pic canvas { display: block; width: 100%; height: auto; max-height: 42vh; object-fit: contain; }
+.dq-extra { gap: 8px; } .dq-extra .btn { flex: 1; }
+.btn.dq-send { min-height: 56px; font-size: 18px; margin-top: 8px; }
+.dq-banner { display: block; width: 100%; text-align: left; border: 0; background: #FFF1DC; color: #6B3E00; font: inherit; font-size: 14px; padding: 9px 14px; }
+.dq-card .dq-h { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.dq-card p { margin: 6px 0 0; }
+.dq-answer { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ok-light); }
+/* onboarding tracker (30 Nov) */
+.ob-track { display: flex; gap: 4px; margin: 6px 0 2px; } .ob-track i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); } .ob-track i.on { background: var(--ok, #1E8E3E); }
+/* how-to guides (30 Nov): full-screen slideshow, big text, big buttons */
+.hp-show { position: fixed; inset: 0; z-index: 60; background: var(--surface, #fff); display: flex; flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom)); }
+.hp-top { display: flex; justify-content: space-between; align-items: center; font-weight: 600; color: var(--muted); font-size: 14px; }
+.hp-x { border: 0; background: none; font: inherit; color: var(--muted); padding: 8px 4px; }
+.hp-pic { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin: 8px 0; }
+.hp-pic img { max-width: 100%; max-height: 100%; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0,0,0,.12); }
+.hp-pic.none img { display: none; }
+.hp-text h3 { margin: 4px 0 6px; font-size: 22px; } .hp-text p { margin: 0; font-size: 17px; line-height: 1.4; }
+.hp-dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0; } .hp-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); } .hp-dots i.on { background: var(--brand-orange, #F28C00); width: 22px; border-radius: 4px; }
+.hp-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .hp-btns .btn { min-height: 52px; font-size: 17px; }
+button.tile-row.hp-row { width: 100%; text-align: left; font: inherit; border: 0; background: var(--surface); color: inherit; }
+/* mileage claims (30 Nov) */
+.mi-veh { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; } .mi-veh button { min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; } .mi-veh small { font-size: 12px; opacity: .8; }
+.mi-j { position: relative; } .mi-x { position: absolute; right: 10px; top: 6px; } .mi-ret { align-self: end; padding-bottom: 10px; }
+.mi-total .big-amt { margin: 0 0 4px; }
+/* tick-box rows in forms (2 Dec: the welding check's gas tick sat on its own line) */
+.fl.chk { display: flex; flex-direction: row; align-items: center; gap: 10px; } .fl.chk input[type=checkbox] { width: 24px; height: 24px; margin: 0; flex: none; }
+/* remove-row ✕ buttons in forms: a proper tap target (was 12 x 25 px; layout check, 4 Dec 2026) */
+button.link[data-del] { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; }
+/* long values (email addresses) wrap inside detail cards instead of pushing the page sideways (layout check, 4 Dec 2026) */
+.kv div > span { flex: none; } .kv div > b { min-width: 0; overflow-wrap: anywhere; }

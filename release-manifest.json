@@ -1,7 +1,7 @@
 {
  "sourceRepository": "private",
- "sourceCommit": "223252dfd2bbdcebff5e8b6a4b234ddf322a656b",
- "serviceWorker": "VERSION = \"icsite-v77\"",
- "builtAt": "2026-11-24T15:47:26Z",
+ "sourceCommit": "26e221abcd8d6c8a5119d515e710a329bb754e5e",
+ "serviceWorker": "VERSION = \"icsite-v94\"",
+ "builtAt": "2026-12-04T10:27:47Z",
  "mode": "demo"
 }
