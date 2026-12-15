@@ -87,12 +87,32 @@
     { name: "Big Bandsaw", checks: [["Big Bandsaw", "week"]] }, { name: "Little Bandsaw", checks: [["Little Bandsaw", "week"]] }, { name: "Pillar Drill", checks: [["Pillar Drill", "week"]] }];
   // checks recorded before the split were the full list: they count as the weekly detailed check
   const WS_OLD = { "Forklift": "Forklift – weekly detailed", "Overhead crane": "Overhead crane – weekly detailed" };
-  const PLANT_TYPES = ["Telehandler", "Cherry picker – diesel", "Cherry picker – electric", "Scissor lift – diesel", "Scissor lift – electric", "Genie SuperLift", "Mini crane", "Mechanical plant (other)", "Non-mechanical plant"];
+  const PLANT_TYPES = ["Telehandler", "Cherry picker – diesel", "Cherry picker – electric", "Scissor lift – diesel", "Scissor lift – electric", "Genie SuperLift", "Scaffold / access tower", "Mini crane", "Lifting gear", "Small plant", "Mechanical plant (other)", "Non-mechanical plant"];
   const MEWP_COMMON = ["Ground and platform controls working; emergency stop at both", "Emergency lowering / auxiliary descent checked", "Tilt alarm and overload (load sensing) working",
     "Platform guardrails, gate and toe boards intact", "No hydraulic leaks; hoses and cylinders undamaged", "Tyres and wheels in good condition", "Alarms, beacon and horn working",
     "Ground conditions checked for the set-up", "Rescue plan in place and the ground person briefed"];
   const DIESEL = ["Fuel, engine oil and coolant levels OK", "Exhaust and engine bay free of damage and leaks"];
   const ELECTRIC = ["Batteries charged; charger lead and connections undamaged", "No battery acid leaks or corrosion"];
+  // Extra checks for the type / size set on the hire in iCONSTRUCTE ( 4 Dec 2026: more detail makes the check sheet more accurate)
+  const PLANT_EXTRA = [
+    [/^Telehandler$/, /rotating|roto/i, ["Outriggers down on pads and the machine level before lifting or slewing", "Slew area clear of people and obstructions; slew lock works for travelling"]],
+    [/^Telehandler$/, /\b(1[4-9]|[2-9]\d)(\.\d+)? ?m\b/i, ["Wind speed checked against the load chart limit for this height"]],
+    [/^Cherry picker/, /spider|track/i, ["Tracks and undercarriage undamaged", "All outriggers set on pads; interlock stops the boom until they are"]],
+    [/^Cherry picker/, /vehicle/i, ["Vehicle checks done: lights, tyres, brakes, mirrors", "Outriggers on pads and the vehicle level; boom stowed and locked for travel"]],
+    [/^Cherry picker/, /trailer/i, ["Hitch, breakaway cable and trailer lights checked", "Outriggers on pads and the trailer level before raising"]],
+    [/^Cherry picker/, /push|mast/i, ["Castors and brakes working; outriggers fitted where the maker says"]],
+    [/^Cherry picker/, /\b(1[6-9]|[2-9]\d)(\.\d+)? ?m\b/i, ["Wind speed checked: below the maker's limit (usually 12.5 m/s) for outdoor use"]],
+    [/^Scissor lift/, /rough/i, ["Levelling jacks / outriggers working (if fitted)", "Ground firm enough for a rough-terrain machine; no soft spots or slopes over the limit"]],
+    [/^Scissor lift/, /slab|indoor/i, ["Indoor use only: floor sound and level, no holes, edges or ducts"]],
+    [/^Scaffold/, /mobile|folding|low-level|mi-?tower|tower scaffold/i, ["Built to the manufacturer's guide for this height (guide on site)", "Castors locked; outriggers or stabilisers fitted for this height", "Not moved with anyone or materials on it"]],
+    [/^Scaffold/, /podium/i, ["Gate closes and locks itself; brakes on all wheels"]],
+    [/^Scaffold/, /tube|system|birdcage|loading/i, ["Handover certificate on site", "Design drawing on site for non-standard scaffolds (loading bays, birdcages, cantilevers)"]],
+    [/^Scaffold/, /(6|8|10|12) ?m|over 12/i, ["Ties or stabilisers fitted as the guide says for this height; check the wind before use"]],
+    [/^Mini crane/, /spider/i, ["All outriggers set on pads; interlock stops the boom until they are", "Tracks undamaged; travel route firm and clear"]],
+    [/^Mini crane/, /pick and carry/i, ["Travel route checked: firm, level and clear; load carried low"]]
+  ];
+  const plantExtra = (type, spec) => (spec ? PLANT_EXTRA.filter((x) => x[0].test(type || "") && x[1].test(spec)).reduce((a, x) => a.concat(x[2]), []) : []);
+  IC.plantExtra = plantExtra;
   const PLANT_CHECKS = {
     "Telehandler": ["Thorough examination (LOLER) in date for the machine and every attachment",
       "Load chart for the attachment in use is in the cab", "Load moment indicator (LMI) tested and working", "Quick-hitch / carriage locking pin secure",
@@ -112,6 +132,26 @@
       "Wire rope: no kinks, broken wires or crushing; spooling correctly on the drum", "Hook and safety catch undamaged; hook block turns freely",
       "Boom sections and pins undamaged", "No hydraulic, fuel or oil leaks; hoses undamaged", "Tracks and undercarriage in good condition",
       "Remote / control station and emergency stops working", "Slings, shackles and lifting accessories tagged and in date"],
+    // scaffolds and towers ( 4 Dec 2026): first draft, for the H&S adviser to confirm
+    "Scaffold / access tower": ["Scafftag / inspection record in date and signed (towers: after erecting and every 7 days; scaffolds: within the last 7 days)",
+      "Erected or altered only by a competent person (PASMA for towers, CISRS for scaffolds)", "Base sound: base plates and sole boards on firm ground, or castors locked",
+      "Plumb and level; braces, ties, outriggers or stabilisers fitted as the guide or design says", "Guardrails, mid-rails and toe boards on every working platform",
+      "Platforms fully boarded: no gaps, loose boards or trip hazards", "Access ladder, stairs or hatch secure; hatch kept closed when working",
+      "Load on the platform within its rating; materials stacked safely", "No missing, damaged or altered parts", "Wind and weather OK to use (not above the guide's limit)"],
+    // non-mechanised lifting ( 7 Dec 2026: beam lifters, jibs, Minifor hoists, Tirfors, chain blocks, gantries, beam
+    // trolleys / clamps, vacuum lifters, slings): first draft, for the H&S adviser to confirm
+    "Lifting gear": ["Thorough examination (LOLER) in date; ID and safe working load marked", "Load within the safe working load; what it hangs from is rated for it",
+      "Hooks: safety catch works; no opening, twist or cracks", "Chain, wire rope or webbing: no damaged, stretched, kinked or cut links, strands or stitching",
+      "Brake / pawl holds the load; controls and limits work (powered hoists)", "Beam clamp / trolley set to the flange width and locked; end stops fitted",
+      "Gantry / jib: base, legs and pins secure; on firm level ground", "Vacuum lifter: seal clean and undamaged; vacuum gauge and warning work",
+      "Exclusion zone set up below the lift"],
+    // small plant ( 8 Dec 2026: generators, welding sets, 110v and battery tools, tool boxes, fire trolleys): first draft,
+    // for the H&S adviser to confirm
+    "Small plant": ["PAT / inspection label in date (service sticker on generators, welders, compressors)", "Leads, plugs, sockets and casings undamaged; no taped joints",
+      "110v on site: yellow plugs, transformer or 110v supply used (no 230v unless agreed)", "Guards, handles, discs and blades fitted and in good condition",
+      "Batteries and chargers undamaged; charged in a safe place", "Engine-driven kit: fuel, oil and coolant OK; no leaks; exhaust away from people and openings",
+      "Welding set: leads, return clamp and torch undamaged; fire extinguisher to hand", "Fire trolley / extinguishers: in date, full, pin and seal intact",
+      "Stored secure and off walkways when not in use"],
     // standard sheets (first draft, for the H&S adviser to confirm with A8)
     "Mechanical plant (other)": ["Thorough examination (LOLER) in date, if it lifts", "Service or inspection sticker in date", "Operator trained for this machine; manual or daily check list with it",
       "Set up on firm, level ground; area segregated", "Guards and covers in place", "Controls clearly marked and working; emergency stop working",
@@ -203,8 +243,9 @@
         { type: "text", id: "plantRef", label: "Machine reference (fleet / hire no. on the machine)", required: true },
         { type: "select", id: "plantType", label: "Machine", options: PLANT_TYPES, required: true },
         { type: "text", id: "plantId", label: "Make / model", placeholder: "e.g. Genie Z45" },
+        { type: "text", id: "plantSpec", label: "Type / size", placeholder: "e.g. Rotating 21 m", hint: "Filled in from the hire. Adds the checks for this type and size." },
         { type: "number", id: "hours", label: "Hour meter", unit: "hrs" },
-        { type: "checklist", id: "checks", label: "Checks", itemsBy: "plantType", itemsFor: PLANT_CHECKS, badAnswer: "No", required: true },
+        { type: "checklist", id: "checks", label: "Checks", itemsBy: "plantType", itemsFor: PLANT_CHECKS, extraBy: "plantSpec", extraFor: plantExtra, badAnswer: "No", required: true },
         { type: "text", id: "defects", label: "Other comments", multiline: true },
         { type: "yesno", id: "safe", label: "Safe to use?", badAnswer: "No", required: true, warn: "Do not use. Tag it out of use and tell your supervisor and the hire company." },
         { type: "photos", id: "photos", label: "Photos" },
@@ -547,6 +588,7 @@
         const dMax = f.type === "date" && f.max === "today" ? isoDate(new Date()) : "", dMin = f.type === "date" && f.back ? isoDate(addD(new Date(), -f.back)) : "";
         el.innerHTML = label + (f.multiline ? '<textarea rows="3">' + esc(v) + "</textarea>" : '<input type="' + (f.type === "text" ? "text" : f.type) + '"' + (f.type === "number" ? ' inputmode="decimal" step="any"' : "") + (dMax ? ' max="' + dMax + '"' : "") + (dMin ? ' min="' + dMin + '"' : "") + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : "") + ' value="' + esc(v) + '">') + (f.hint ? '<div class="small">' + esc(f.hint) + "</div>" : "");
         const inp = el.querySelector("input,textarea");
+        if (f.id === "plantSpec") inp.onchange = () => document.dispatchEvent(new CustomEvent("ic-field", { detail: { id: f.id, value: inp.value.trim() } }));
         return { el, get: () => inp.value.trim(), check: () => { const x = inp.value.trim(), n = need(x); if (n || !x || f.type !== "date") return n; if (dMax && x > dMax) return f.label + " can't be in the future"; if (dMin && x < dMin) return f.label + " must be within the last " + f.back + " days"; return ""; } };
       }
       // 24 Nov: the forklifts and cranes are listed (Equipment checks > Forklifts and cranes), so the check is done
@@ -589,9 +631,9 @@
           // items follow another field (the machine type): rebuilt when it changes
           const holder = document.createElement("div"); holder.className = "ff ff-checklist";
           let inner = null, cur = (ctx.values || {})[f.itemsBy] || (ctx.prefill || {})[f.itemsBy] || "";
-          const draw = () => { const items = f.itemsFor[cur] || []; holder.innerHTML = ""; if (!items.length) { inner = null; holder.innerHTML = '<div class="small">' + esc(f.label) + ": pick the machine first.</div>"; return; } inner = field(Object.assign({}, f, { itemsBy: null, items }), cur === ((ctx.values || {})[f.itemsBy] || "") ? val : null, ctx); holder.appendChild(inner.el); };
+          const draw = () => { const spec = f.extraBy ? holder.dataset.spec != null ? holder.dataset.spec : (ctx.values || {})[f.extraBy] || (ctx.prefill || {})[f.extraBy] || "" : "", items = (f.itemsFor[cur] || []).concat(f.extraFor ? f.extraFor(cur, spec) : []); holder.dataset.spec = spec; holder.innerHTML = ""; if (!items.length) { inner = null; holder.innerHTML = '<div class="small">' + esc(f.label) + ": pick the machine first.</div>"; return; } inner = field(Object.assign({}, f, { itemsBy: null, items }), cur === ((ctx.values || {})[f.itemsBy] || "") ? val : null, ctx); holder.appendChild(inner.el); };
           draw();
-          document.addEventListener("ic-field", (e) => { if (e.detail.id === f.itemsBy && e.detail.value !== cur && holder.isConnected) { cur = e.detail.value; draw(); } });
+          document.addEventListener("ic-field", (e) => { if (e.detail.id === f.itemsBy && e.detail.value !== cur && holder.isConnected) { cur = e.detail.value; draw(); }  if (f.extraBy && e.detail.id === f.extraBy && holder.isConnected) { const was = f.extraFor(cur, holder.dataset.spec || ""), now = f.extraFor(cur, e.detail.value || ""); holder.dataset.spec = e.detail.value || ""; if (was.join("|") !== now.join("|")) draw(); } });
           return { el: holder, get: () => (inner ? inner.get() : {}), extra: () => (inner && inner.extra ? inner.extra() : {}), check: () => (inner ? inner.check() : f.required ? "Pick the machine" : "") };
         }
         const v = val || {};
@@ -749,14 +791,14 @@
     setBar("Forms", IC.can("qa") ? "Safety and day work" : "Safety and reporting", false);
     const mine = (await Data.list("forms")).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
     const drafts = mine.filter((f) => f.status === "draft"), done = mine.filter((f) => f.status !== "draft").slice(0, 15);
-    const allowedT = T.filter((t) => t.id !== "rams" && !t.retired && !t.internal && (!t.workshop || IC.can("workshop")) && IC.can("form:" + t.id) && !(IC.can("qa") && QA_FORMS.includes(t.id)));
+    const allowedT = T.filter((t) => t.id !== "rams" && !t.retired && !t.internal && (!t.workshop || IC.can("workshop")) && IC.can("form:" + t.id) && IC.phoneOk("form:" + t.id) && !(IC.can("qa") && QA_FORMS.includes(t.id)));
     const group = (g) => !allowedT.some((t) => t.group === g) ? "" : '<div class="section-h">' + g + "</div>" + allowedT.filter((t) => t.group === g).map((t) =>
       '<a class="tile-row" href="' + (t.id === "toolbox" ? "#/toolbox" : t.id === "plant" ? "#/plant" : "#/form-new/" + t.id) + '"><span class="ti ' + g.toLowerCase() + '">' + (g === "Safety" ? IC.ICON.hs : IC.ICON.check) + '</span><span><b>' + esc(t.title) + '</b><span class="small">' + esc(t.ref) + "</span></span></a>").join("");
     const row = (f) => { const t = tpl(f.templateId) || { title: f.templateId };
       return '<a class="tile-row" href="#/form/' + f.id + '"><span class="ti">' + IC.ICON.file + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc((f.jobNumber || "No job") + " · " + fmtDay(f.updatedAt) + " " + fmtTime(f.updatedAt)) + "</span></span>" +
         (f.status === "draft" ? '<span class="pill warn">Draft</span>' : f.templateId === "ppe" ? '<span class="pill ' + IC.ppeState(f)[1] + '">' + esc(IC.ppeState(f)[0]) + "</span>" : f.flags && f.flags.length ? '<span class="pill new">Issue</span>' : '<span class="pill ok">Sent</span>') + "</a>"; };
     // the Monday welding set check (WM-14-7) lives with the welding sets; listed here too so it's easy to find
-    const weld = IC.can("weld") || IC.can("weld-admin") ? '<a class="tile-row" href="#/weld-check"><span class="ti quality">' + IC.ICON.check + '</span><span><b>Welding set check</b><span class="small">WM-14-7 · every Monday · amps, volts and gas against the WPS</span></span>›</a>' : "";
+    const weld = (IC.can("weld") || IC.can("weld-admin")) && !IC.onPhone() ? '<a class="tile-row" href="#/weld-check"><span class="ti quality">' + IC.ICON.check + '</span><span><b>Welding set check</b><span class="small">WM-14-7 · every Monday · amps, volts and gas against the WPS</span></span>›</a>' : "";
     $("main").innerHTML = (drafts.length ? '<div class="section-h">Drafts</div>' + drafts.map(row).join("") : "") + group("Safety").replace(/(<div class="section-h">Safety<\/div>)/, "$1" + weld) + (weld && !allowedT.some((t) => t.group === "Safety") ? '<div class="section-h">Safety</div>' + weld : "") + group("Quality").replace('<div class="section-h">Quality</div>', '<div class="section-h">' + (IC.can("qa") ? "Day work" : "Quality") + "</div>") +
       (done.length ? '<div class="section-h">Recently completed</div>' + done.map(row).join("") : "");
   }
@@ -937,9 +979,9 @@
   async function plantChecks(folder) { return (await Data.list("forms", "team")).filter((f) => f.templateId === "plant" && f.status !== "draft" && f.jobFolder === folder && f.values && (f.values.plantKey || f.values.plantRef)); }
   // machines on a job: its hired plant, plus any other machine checked there in the last 4 weeks
   async function machinesFor(folder) {
-    const j = jobByFolder(folder), list = ((j && j.plant) || []).map((p) => ({ key: p.id, title: p.model || p.description || "Plant " + p.no, sub: [p.type, p.ref ? "ref " + p.ref : "", p.attachments, p.supplier, p.offHire ? "off hire " + fmtDate(p.offHire) : ""].filter(Boolean).join(" · "), hired: p }));
+    const j = jobByFolder(folder), list = ((j && j.plant) || []).map((p) => ({ key: p.id, title: p.model || p.description || "Plant " + p.no, sub: [p.type, p.spec, p.ref ? "ref " + p.ref : "", p.attachments, p.supplier, p.offHire ? "off hire " + fmtDate(p.offHire) : ""].filter(Boolean).join(" · "), hired: p }));
     const since = addD(monOf(new Date()), -28), checks = await plantChecks(folder);
-    checks.forEach((c) => { const k = keyOf(c); if (!list.some((m) => m.key === k) && checkDay(c) >= since) list.push({ key: k, title: c.values.plantRef, sub: [c.values.plantType, c.values.plantId].filter(Boolean).join(" · ") }); });
+    checks.forEach((c) => { const k = keyOf(c); if (!list.some((m) => m.key === k) && checkDay(c) >= since) list.push({ key: k, title: c.values.plantRef, sub: [c.values.plantType, c.values.plantSpec, c.values.plantId].filter(Boolean).join(" · ") }); });
     return { j, list, checks };
   }
   async function plantFolder(args) {
@@ -964,6 +1006,38 @@
       sh.q("[data-go]").onclick = go; sh.q("#pRef").onkeydown = (e) => { if (e.key === "Enter") go(); }; sh.q("[data-x]").onclick = sh.close; sh.q("#pRef").focus();
     };
   });
+  // Request off-hire ( 4 Dec 2026: "a 'request off hire' under the plant checks that the operatives can click once
+  // the plant is finished with"). One tap and a confirm; an optional note for where it is for collection. Back to the
+  // office: "{job folder}/11 - Instructions & DW Sheets/Off hire/{key} offhire.json" {key, plantId, plantNo, jobNumber,
+  // machine, note, requestedBy, email, at}. iCONSTRUCTE raises a "Plant off-hire" action for the plant buyer (or the job's
+  // PM) that closes when the off-hire date is put on the hire.
+  const OFFHIRE_FOLDER = "11 - Instructions & DW Sheets/Off hire";
+  const offHireAsked = (m) => { const p = m.hired || {}; if (p.offHire) return { done: true, text: "Off hire " + fmtDate(p.offHire) };
+    const mine = IC.LS.get("offHireAsked", {})[p.id], asked = p.offHireAsked || (mine && { by: mine.by, at: mine.at });
+    return asked ? { text: "Off-hire requested" + (asked.by ? " by " + asked.by : "") + " on " + fmtDay(new Date(asked.at)) } : null; };
+  function offHireHtml(m) {
+    if (!m.hired || !/^P\d+$/.test(m.hired.id || "")) return "";
+    const a = offHireAsked(m);
+    return a ? '<div class="note" id="pOffHireDone"><span class="pill ' + (a.done ? "approved" : "pending") + '">' + esc(a.text) + "</span></div>"
+      : '<button class="btn block" id="pOffHire" style="margin-top:10px">Finished with it: request off-hire</button>';
+  }
+  async function requestOffHire(j, m) {
+    const p = m.hired, sh = IC.sheet("<h3>Request off-hire for " + esc(m.title) + "?</h3>" +
+      '<div class="small" style="margin-bottom:8px">The office will call ' + esc(p.supplier || "the hire company") + " to collect it.</div>" +
+      '<label class="fl">Where is it for collection? (optional)<input id="ohNote" placeholder="e.g. by the site gate, keys in the cabin"></label>' +
+      '<button class="btn primary block" id="ohYes">Request off-hire</button><button class="btn block" id="ohNo">Cancel</button>');
+    sh.q("#ohNo").onclick = () => sh.close();
+    sh.q("#ohYes").onclick = async () => {
+      const me = Data.profile || {}, at = new Date().toISOString(), key = "OH-" + p.id + "-" + Date.now().toString(36).toUpperCase();
+      const body = { key, plantId: p.id, plantNo: p.no || "", jobNumber: j ? j.jobNumber : "", machine: [p.type, p.spec, p.model || p.description, p.ref ? "ref " + p.ref : ""].filter(Boolean).join(" · "),
+        note: sh.q("#ohNote").value.trim(), requestedBy: me.name || "", email: me.email || "", at };
+      sh.q("#ohYes").disabled = true;
+      await Data.queueUpload(j.folder + "/" + OFFHIRE_FOLDER + "/" + key + " offhire.json", new Blob([JSON.stringify(body, null, 1)], { type: "application/json" }), { kind: "off-hire", jobNumber: body.jobNumber });
+      const map = IC.LS.get("offHireAsked", {}); map[p.id] = { by: body.requestedBy, at }; IC.LS.set("offHireAsked", map);
+      sh.close(); toast("Off-hire requested. The office has been told.");
+      IC.refreshView();
+    };
+  }
   async function plantSheet(folder, key, weekOff) {
     const { j, list, checks } = await machinesFor(folder), m = list.find((x) => x.key === key) || { key, title: key.replace(/^REF:/, ""), sub: "" };
     const mon = addD(monOf(new Date()), weekOff * 7), days = Array.from({ length: 7 }, (_, i) => addD(mon, i));
@@ -979,15 +1053,17 @@
       days.map((d) => { const dc = week.filter((c) => IC.sameDay(checkDay(c), d)), canLate = d < today0 && d >= oldest;
         return '<div class="pday"><b>' + esc(fmtDay(d)) + "</b>" + (dc.length ? dc.map((c) => { const bad = c.values.safe === "No" || (c.flags || []).length;
           return '<a class="tile-row" href="#/form/' + c.id + '"><span><b>' + esc(c.values.operator || c.userName || "") + '</b><span class="small">' + esc([lateEntry(c) ? "" : fmtTime(c.submittedAt || c.updatedAt), c.values.hours ? c.values.hours + " hrs" : ""].filter(Boolean).join(" · ")) + "</span></span>" + (bad ? '<span class="pill declined">Defect</span>' : '<span class="pill ok">OK</span>') + "</a>"; }).join("") : '<div class="small">Not checked' + (canLate ? ' · <a href="#" data-late="' + isoDate(d) + '">Record a check for this day</a>' : "") + "</div>") + "</div>"; }).join("") +
-      (weekOff === 0 ? '<button class="btn primary block" id="pCheck">' + (doneToday ? "Add another check today" : "Check this machine today") + "</button>" : "");
+      (weekOff === 0 ? '<button class="btn primary block" id="pCheck">' + (doneToday ? "Add another check today" : "Check this machine today") + "</button>" : "") +
+      offHireHtml(m);
     const startCheck = (date) => {
       const hired = m.hired || {}, d = (hired.description || "") + " " + (hired.model || "");
       // iCONSTRUCTE records "Cherry picker" / "Scissor lift" only: diesel or electric is picked here on the first check and remembered for the week.
-      const typeGuess = hired.type && PLANT_TYPES.includes(hired.type) ? hired.type : /mini ?crane|spider crane|maeda|jekko|unic/i.test(d) ? "Mini crane" : /superlift/i.test(d) ? "Genie SuperLift" : /telehandler|manitou|jcb 5/i.test(d) ? "Telehandler" : null;
-      IC.LS.set("plantPrefill", { plantKey: key.indexOf("REF:") === 0 ? "" : key, plantRef: latest ? latest.values.plantRef : hired.ref || (key.indexOf("REF:") === 0 ? key.slice(4) : ""), plantType: latest ? latest.values.plantType : typeGuess, plantId: latest ? latest.values.plantId : hired.model || hired.description || "", checkDate: date || isoDate(new Date()), checkLate: date ? "1" : "" });
+      const typeGuess = hired.type && PLANT_TYPES.includes(hired.type) ? hired.type : /mini ?crane|spider crane|maeda|jekko|unic/i.test(d) ? "Mini crane" : /spider crane|crawler crane|mini crane|maeda|hoeflon/i.test(d) ? "Mini crane" : /generator|welding set|welder|110v|battery tool|transformer|fire trolley|tool box|tool vault|compressor/i.test(d) ? "Small plant" : /superlift|genie lift|\bsla-?\d/i.test(d) ? "Genie SuperLift" : /scaffold|\btower\b|podium/i.test(d) ? "Scaffold / access tower" : /telehandler|manitou|jcb 5/i.test(d) ? "Telehandler" : null;
+      IC.LS.set("plantPrefill", { plantKey: key.indexOf("REF:") === 0 ? "" : key, plantRef: latest ? latest.values.plantRef : hired.ref || (key.indexOf("REF:") === 0 ? key.slice(4) : ""), plantType: latest ? latest.values.plantType : typeGuess, plantId: latest ? latest.values.plantId : hired.model || hired.description || "", plantSpec: latest && latest.values.plantSpec ? latest.values.plantSpec : hired.spec || "", checkDate: date || isoDate(new Date()), checkLate: date ? "1" : "" });
       location.hash = "#/form-new/plant/" + encodeURIComponent(folder);
     };
     if ($("pCheck")) $("pCheck").onclick = () => startCheck();
+    if ($("pOffHire")) $("pOffHire").onclick = () => requestOffHire(j, m);
     $("main").querySelectorAll("[data-late]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); startCheck(a.dataset.late); }));
   }
 

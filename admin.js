@@ -31,13 +31,13 @@
       ["Forms", [["form:*", "Every form", "Ticks all the forms below"]].concat(forms.map((t) => ["form:" + t.id, t.title, t.group || ""]))],
       ["Workshop", [["workshop", "Workshop dashboard and QA lists", "Jobs, % complete, status by line"], ["fab-mark", "Mark lines", "Fabricated, welded, checked, loaded"], ["fab-correct", "Undo anyone's mark", ""],
         ["fab-ready", "Told when a load is ready", "Checked and loaded"], ["ws-hours", "Clock in / out at the workshop", "At the premises only; my hours"], ["ws-hours-team", "Workshop hours", "Who's in, team hours"],
-        ["ws-payroll", "Workshop payroll sheet", ""], ["form:wscheck", "Equipment checks", "Forklift, overhead crane, Geka, compressor, bandsaws, pillar drill"], ["equip-check", "Equipment checker", "Told when a check is due"], ["equip-review", "Review equipment checks", "Register and every check"], ["weld", "My welding set", "Certificate and Monday check"], ["weld-admin", "Welding sets", "Assign, import certificates, verify the week"], ["ws-performance", "Workshop hours v allocated", "By job, activity, pauses"], ["board", "Wall board", "Open on a TV screen"]]],
+        ["ws-payroll", "Workshop payroll sheet", ""], ["form:wscheck", "Equipment checks", "Forklift, overhead crane, Geka, compressor, bandsaws, pillar drill"], ["equip-check", "Equipment checker", "Told when a check is due"], ["equip-review", "Review equipment checks", "Register and every check"], ["weld", "My welding set", "Certificate and Monday check"], ["weld-admin", "Welding sets", "Assign, import certificates, verify the week"], ["wire", "Welding wire: keep it", "Book in consignments, certificates, store humidity, activate a batch"], ["wire-view", "Welding wire: see it", "Every consignment, certificate and humidity reading"], ["ws-performance", "Workshop hours v allocated", "By job, activity, pauses"], ["board", "Wall board", "Open on a TV screen"]]],
       ["Management", [["manager", "Manager tools", "Approvals, alerts, PPE requests, team HR, new starters, notices"], ["hr-admin", "HR: every record", "Full records, documents, starters, leavers"],
         ["hr-workshop", "HR: workshop staff records", "Full records, workshop staff only"], ["diary", "Site diary", "See and confirm the day's diary for their jobs"], ["deliver", "Van driver: my deliveries", "Delivery notes on our van, photos, customer signature"], ["deliver-all", "Every driver's deliveries", "See and sign any van delivery"], ["screens", "Screens login", "TV wall board only"], ["app-admin", "App admin", "This page"]]]
     ];
   }
   const roleOrder = (roles) => { const first = ["Manager", "Workshop Director", "App Admin", "HR Admin", "Accounts", "Admin", "Estimators", "Project Managers", "Draughtsmen", "QA Manager", "Supervisor", "Operative", "Operative (welder)",
-    "Workshop Manager", "Workshop Admin", "Workshop Accounts", "Workshop Supervisor", "Fabricator/Welder", "Equipment Checker", "Van Driver", "Screens"];
+    "Workshop Manager", "Workshop Admin", "Workshop Accounts", "Workshop Supervisor", "Fabricator/Welder", "Equipment Checker", "Wire Controller", "Van Driver", "Screens"];
     return first.filter((r) => roles[r]).concat(Object.keys(roles).filter((r) => !first.includes(r)).sort()); };
 
   // the working copy: edits stay here until Save
@@ -87,7 +87,7 @@
   route("admin", async (args) => {
     if (!can("app-admin")) { location.hash = "#/"; return; }
     // computer screens only (23 Nov): the tables are too wide to edit safely on a phone
-    if (!IC.wide()) { setBar("App admin", "", true); $("main").innerHTML = '<div class="empty">App admin opens on a computer. Sign in to the app in a browser on a PC or laptop (a window at least 1024 pixels wide).</div>'; return; }
+    if (!IC.computer()) { setBar("App admin", "", true); $("main").innerHTML = '<div class="empty">App admin opens on a computer. Sign in to the app in a browser on a PC or laptop (a window at least 1024 pixels wide).</div>'; return; }
     const tab = args[0] || "permissions";
     if (!draft) start();
     setBar("App admin", (Settings.cur.revision ? "Revision " + Settings.cur.revision + " · " + fmtDay(Settings.cur.updatedAt) + " by " + Settings.cur.updatedBy : "Not changed yet"), true);
@@ -104,23 +104,31 @@
   });
 
   // ---------------------------------------------------------------- Permissions: features × roles
+  const openGroups = new Set();
   function drawPermissions() {
     const roles = roleOrder(draft.roles), fs = features();
     const head = "<tr><th class=\"ad-feat\">Feature</th>" + roles.map((r) => '<th class="ad-role"><span>' + esc(label(r)) + "</span></th>").join("") + "</tr>";
-    const body = fs.map(([group, rows]) => '<tr class="ad-group"><td colspan="' + (roles.length + 1) + '">' + esc(group) + "</td></tr>" +
-      rows.map(([f, t, sub]) => '<tr><td class="ad-feat"><b>' + esc(t) + "</b>" + (sub ? '<span class="small">' + esc(sub) + "</span>" : "") + "</td>" + roles.map((r) => {
-        const list = draft.roles[r] || [], viaAll = f.startsWith("form:") && f !== "form:*" && list.includes("form:*");
-        return '<td class="ad-cell"><input type="checkbox" data-r="' + esc(r) + '" data-f="' + esc(f) + '"' + (list.includes(f) || viaAll ? " checked" : "") + (viaAll ? ' disabled title="Every form is ticked"' : "") + "></td>";
-      }).join("") + "</tr>").join("")).join("");
+    // groups fold up ( 15 Dec 2026: App admin more condensed): only the groups you open are drawn, so the page stays short
+    const body = fs.map(([group, rows], gi) => {
+      const isOpen = openGroups.has(group);
+      return '<tr class="ad-group" data-g="' + esc(group) + '" tabindex="0" role="button" aria-expanded="' + isOpen + '"><td colspan="' + (roles.length + 1) + '">' + (isOpen ? "▾ " : "▸ ") + esc(group) + ' <span class="small">(' + rows.length + ")</span></td></tr>" +
+        (isOpen ? rows.map(([f, t, sub]) => '<tr><td class="ad-feat"><b>' + esc(t) + "</b>" + (sub ? '<span class="small">' + esc(sub) + "</span>" : "") + "</td>" + roles.map((r) => {
+          const list = draft.roles[r] || [], viaAll = f.startsWith("form:") && f !== "form:*" && list.includes("form:*");
+          return '<td class="ad-cell"><input type="checkbox" data-r="' + esc(r) + '" data-f="' + esc(f) + '"' + (list.includes(f) || viaAll ? " checked" : "") + (viaAll ? ' disabled title="Every form is ticked"' : "") + "></td>";
+        }).join("") + "</tr>").join("") : "");
+    }).join("");
     $("adBody").innerHTML = '<p class="small">Tick what each role can see and do. A person with two or three roles gets everything each allows. Changes take effect when you press Save changes.</p>' +
       '<div class="scroll-x ad-wrap"><table class="tbl ad-grid">' + "<thead>" + head + "</thead><tbody>" + body + "</tbody></table></div>" +
-      '<div class="row"><button class="btn" id="adAddRole">Add a role</button><button class="btn" id="adDelRole">Remove a role</button></div>';
+      '<div class="row"><button class="btn" id="adAllGroups">' + (openGroups.size === fs.length ? "Fold all up" : "Open all") + '</button><button class="btn" id="adAddRole">Add a role</button><button class="btn" id="adDelRole">Remove a role</button></div>';
     $("adBody").querySelectorAll("input[data-r]").forEach((c) => (c.onchange = () => {
       const r = c.dataset.r, f = c.dataset.f, list = draft.roles[r] = (draft.roles[r] || []).slice();
       if (c.checked && !list.includes(f)) list.push(f);
       if (!c.checked) draft.roles[r] = list.filter((x) => x !== f);
       touch(); if (f === "form:*") drawPermissions();
     }));
+    const flip = (g) => { if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); drawPermissions(); };
+    $("adBody").querySelectorAll("tr.ad-group").forEach((tr) => { tr.onclick = () => flip(tr.dataset.g); tr.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(tr.dataset.g); } }; });
+    $("adAllGroups").onclick = () => { if (openGroups.size === fs.length) openGroups.clear(); else fs.forEach(([g]) => openGroups.add(g)); drawPermissions(); };
     $("adAddRole").onclick = () => {
       const sh = IC.sheet('<h3>Add a role</h3><label class="fl">Name<input id="nrName" placeholder="e.g. Site Coordinator"></label><label class="fl">Start with the permissions of<select id="nrCopy"><option value="">Nothing</option>' +
         roleOrder(draft.roles).map((r) => '<option value="' + esc(r) + '">' + esc(label(r)) + "</option>").join("") + '</select></label><button class="btn primary block" id="nrGo">Add</button><button class="btn block" id="nrX">Cancel</button>');
@@ -152,8 +160,10 @@
       '<td class="ad-cell"><input type="checkbox" data-k="clocksIn"' + (p.clocksIn ? " checked" : "") + '></td><td class="ad-cell"><input type="checkbox" data-k="appAdmin"' + (p.appAdmin ? " checked" : "") + '></td><td><input data-k="notes" value="' + esc(p.notes || "") + '"></td>' +
       '<td><button class="btn sm" data-rm="' + i + '" title="Remove">✕</button></td></tr>').join("");
     $("adBody").innerHTML = '<p class="small">Everyone who signs in. Their roles decide what they see; the line manager approves their holidays, expenses and PPE. Import from Excel reads the People tab of the roles workbook.</p>' +
+      '<input id="adFind" class="fab-search" type="search" placeholder="Find a person (name or email)" aria-label="Find a person">' +
       '<div class="scroll-x ad-wrap"><table class="tbl ad-people"><thead><tr><th>Name</th><th>Sign-in email</th><th>BSS</th><th>Workshop</th><th>Role</th><th>Role 2</th><th>Role 3</th><th>Line manager</th><th>Deputy</th><th>Van</th><th>Van reg</th><th>Clocks in</th><th>App admin</th><th>Notes</th><th></th></tr></thead><tbody>' +
       rows + '</tbody></table></div><button class="btn" id="adAddP">Add a person</button><span class="small"> ' + draft.people.length + " people · " + draft.people.filter((p) => !p.email).length + " without a sign-in email</span>";
+    $("adFind").oninput = () => { const q = $("adFind").value.trim().toLowerCase(); $("adBody").querySelectorAll("tr[data-i]").forEach((tr) => { const p = draft.people[Number(tr.dataset.i)]; tr.hidden = !!q && !((p.name || "") + " " + (p.email || "")).toLowerCase().includes(q); }); };
     $("adBody").querySelectorAll("tr[data-i] [data-k]").forEach((el) => (el.onchange = () => {
       const p = draft.people[Number(el.closest("tr").dataset.i)], k = el.dataset.k;
       if (k.startsWith("role")) { const n = Number(k.slice(4)); p.roles = (p.roles || []).slice(); p.roles[n] = el.value; p.roles = p.roles.map((x) => x || ""); while (p.roles.length && !p.roles[p.roles.length - 1]) p.roles.pop(); }

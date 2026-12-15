@@ -15,7 +15,10 @@
   const live = (n) => !n.removed && (!n.until || n.until >= isoDate(new Date()));
   const seen = () => new Set(LS.get("noticesSeen", []));
 
-  async function ensureDemo() {
+  // one seeding at a time: Home and the menu badge both ask at start-up, and two at once put every demo notice in twice
+  let seeding = null;
+  const ensureDemo = () => (seeding = seeding || seedDemo().finally(() => { seeding = null; }));
+  async function seedDemo() {
     if (!DEMO || LS.get("noticesSeeded", 0) === 1 && (await Data.list("notices", "team")).length) return;
     const d = (off) => { const x = new Date(); x.setDate(x.getDate() + off); return isoDate(x); };
     const at = (off) => { const x = new Date(); x.setDate(x.getDate() + off); x.setHours(8, 5, 0, 0); return x.toISOString(); };

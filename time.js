@@ -34,7 +34,7 @@
         '<div class="row"><input type="time" id="tcLeft" value="16:00"><button class="btn primary" id="tcFix">Save</button></div></div>';
     } else if (open) {
       html += '<div class="tc-state on"><span class="dot"></span>' + (wk ? "Clocked in" : "On site") + ' · <b>' + esc(open.site || open.jobNumber) + "</b></div>" +
-        '<div class="tc-big">' + fmtHours(Date.now() - new Date(open.at)) + '</div><div class="small">' + (wk ? "Clocked" : "Checked") + ' in at ' + fmtTime(open.at) + (open.flagged ? ' · <span class="flag">away from site</span>' : "") + "</div>" +
+        '<div class="tc-big">' + fmtHours(Date.now() - new Date(open.at)) + '</div><div class="small">' + (wk ? "Clocked" : "Checked") + ' in at ' + fmtTime(open.at) + (open.flagged ? ' · <span class="flag">' + (open.wrongSite ? "not the planned site" : "away from site") + "</span>" : "") + "</div>" +
         '<button class="btn danger block" id="tcOut">' + (wk ? "Clock out" : "Check out") + "</button>";
     } else {
       const last = LS.get("lastJob", jobs[0] && jobs[0].folder);
@@ -42,7 +42,7 @@
         (jobs.length ? '<label class="fl">Site<select id="tcJob">' + jobOptions(last, true) + "</select></label>" : "") +
         '<button class="btn go block" id="tcIn">' + (wk ? "Clock in" : "Check in") + "</button>";
     }
-    html += '<div class="tc-tot"><div><span>Today</span><b>' + fmtHours(today) + '</b></div><div><span>This week</span><b>' + fmtHours(week) + '</b></div><a href="' + (can("ws-hours") ? "#/hours" : "#/time") + '" class="link">' + (can("ws-hours") ? "Book hours ›" : "Timesheet ›") + '</a></div></div>';
+    html += '<div class="tc-tot"><div><span>Today</span><b>' + fmtHours(today) + '</b></div><div><span>This week</span><b>' + fmtHours(week) + '</b></div><a href="' + (can("ws-hours") && !IC.onPhone() ? "#/hours" : "#/time") + '" class="link">' + (can("ws-hours") && !IC.onPhone() ? "Book hours ›" : "Timesheet ›") + '</a></div></div>';
     el.innerHTML = html;
     if ($("tcIn")) $("tcIn").onclick = () => check("in", $("tcJob") ? $("tcJob").value : "");
     if ($("tcOut")) $("tcOut").onclick = () => check("out", open.jobFolder, open);
@@ -93,16 +93,20 @@
     const target = j && j.lat != null ? { lat: j.lat, lng: j.lng } : null;
     const dist = !pos.error && target ? distanceM(pos, target) : null;
     const far = dist != null && dist > Math.max(CFG.checkInRadiusM, (pos.accuracy || 0));
+    // checking in somewhere other than where the labour planner has you today is flagged too ( 15 Dec 2026)
+    const today = isoDate(new Date()), planned = type === "in" && folder && can("time") ? IC.myWeek().filter((a) => a.date === today && !a.off) : [];
+    const wrongSite = planned.length > 0 && !planned.some((a) => a.folder === folder);
     const rec = { type, at: new Date().toISOString(), jobFolder: folder || "", jobNumber: j ? j.jobNumber : "", site: j ? (j.site || j.customer) : "Yard / no job",
-      lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, distanceM: dist == null ? null : Math.round(dist), flagged: !!(pos.error || far), locationError: pos.error || "" };
+      lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, distanceM: dist == null ? null : Math.round(dist), flagged: !!(pos.error || far || wrongSite), locationError: pos.error || "" };
+    if (wrongSite) { rec.wrongSite = true; rec.plannedJob = planned[0].jobNumber || ""; }
     const finish = async (reason) => {
       if (reason) rec.reason = reason;
       await Data.save("time", rec); sh.close();
       toast((type === "in" ? "Checked in " : "Checked out ") + fmtTime(rec.at)); IC.refreshView();
     };
     if (!rec.flagged) { await finish(); return; }
-    sh.el.querySelector(".sheet-panel").innerHTML = "<h3>" + (pos.error ? "No location" : "You're " + fmtDistance(dist) + " from site") + "</h3>" +
-      "<p>" + esc(pos.error || ((j.site || j.jobNumber) + " is " + fmtDistance(dist) + " away. ")) + " You can still " + (type === "in" ? "check in" : "check out") + ", but the office will see it flagged.</p>" +
+    sh.el.querySelector(".sheet-panel").innerHTML = "<h3>" + (pos.error ? "No location" : far ? "You're " + fmtDistance(dist) + " from site" : "Not the site you're planned on today") + "</h3>" +
+      "<p>" + esc(pos.error || (far ? (j.site || j.jobNumber) + " is " + fmtDistance(dist) + " away. " : "The planner has you at " + (planned[0].jobNumber || "another job") + (planned[0].site ? " (" + planned[0].site + ")" : "") + ", not " + (j.jobNumber || "this job") + ". ")) + " You can still " + (type === "in" ? "check in" : "check out") + ", but the office will see it flagged.</p>" +
       '<label class="fl">Reason<textarea id="whyFar" rows="2" placeholder="e.g. collecting materials, parked at compound"></textarea></label>' +
       '<button class="btn primary block" id="farOk">' + (type === "in" ? "Check in anyway" : "Check out anyway") + '</button><button class="btn block" id="farNo">Cancel</button>';
     $("farOk").onclick = () => { const why = $("whyFar").value.trim(); if (!why) { $("whyFar").focus(); toast("Add a short reason"); return; } finish(why); };
@@ -127,7 +131,7 @@
         return '<div class="ts-day"><div class="ts-d">' + fmtDay(d) + "<b>" + fmtHours(dm) + (IC.paidMs(dm) !== dm ? " · paid " + fmtHours(IC.paidMs(dm)) : "") + "</b></div>" +
           dp.map((p) => '<div class="ts-row"><div><b>' + esc(p.in.site || p.in.jobNumber) + "</b>" + (p.in.jobNumber ? ' <span class="small">' + esc(p.in.jobNumber) + "</span>" : "") +
             '<div class="small">' + fmtTime(p.in.at) + " – " + (p.out ? fmtTime(p.out.at) + (p.out.manual ? " (entered later)" : "") : "still on site") + "</div>" +
-            [p.in, p.out].filter((e) => e && e.flagged).map((e) => '<div class="flag">' + (e.type === "in" ? "In" : "Out") + ": " + esc(e.locationError || ("away from site, " + fmtDistance(e.distanceM))) + (e.reason ? " · " + esc(e.reason) : "") + "</div>").join("") +
+            [p.in, p.out].filter((e) => e && e.flagged).map((e) => '<div class="flag">' + (e.type === "in" ? "In" : "Out") + ": " + esc(e.locationError || (e.wrongSite && !(e.distanceM > CFG.checkInRadiusM) ? "not the planned site (" + (e.plannedJob || "planner") + ")" : "away from site, " + fmtDistance(e.distanceM))) + (e.reason ? " · " + esc(e.reason) : "") + "</div>").join("") +
             "</div><span>" + fmtHours(p.ms) + "</span></div>").join("") + "</div>";
       }).join("");
   });

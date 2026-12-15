@@ -91,13 +91,15 @@
     setBar("Bolton Steel Structures", "", false);
     if (IC.HR && !LS.get("welcomed:" + p.email, false) && !can("screens")) { location.replace("#/welcome"); return; }
     const first = String(p.name || S.user.name).split(" ")[0];
-    const tile = (f, href, icon, title, sub) => (can(f) ? '<a class="tile" href="' + href + '">' + icon + "<b>" + title + "</b><span>" + sub + "</span></a>" : "");
+    const phone = IC.onPhone();
+    // Home never repeats the menu ( 15 Dec 2026: too many tiles): a screen already on the bottom bar (or, on a computer,
+    // the side bar) gets no tile, so Home is left with the things that aren't one tap away already
+    const shownInNav = navShown(), inNav = (href) => shownInNav.includes(href.replace(/^#\//, ""));
+    const tile = (f, href, icon, title, sub) => (can(f) && IC.phoneOk(f) && !inNav(href) ? '<a class="tile" href="' + href + '">' + icon + "<b>" + title + "</b><span>" + sub + "</span></a>" : "");
     const hrc = await IC.HR.homeCounts(); // documents to sign; new starters ready (HR admins)
     // my latest PPE request, for the tile (22 Nov)
-    const myPpe = can("form:ppe") ? (await Data.list("forms")).filter((f) => f.templateId === "ppe" && f.status !== "draft" && f.user === p.email).sort((a, b) => (b.submittedAt || "").localeCompare(a.submittedAt || ""))[0] : null;
-    const ppeSub = !myPpe ? "New or replacement" : myPpe.status === "submitted" ? "Waiting for a manager" : IC.ppeState(myPpe)[0] + " · " + IC.fmtDay(myPpe.decidedAt || myPpe.submittedAt);
     const vehDone = (await Data.list("forms")).some((f) => f.templateId === "vehicle" && f.status !== "draft" && f.user === p.email && f.values && IC.sameDay(IC.plantCheckDay(f), new Date()));
-    const anyForm = IC.Forms.templates.some((t) => t.id !== "rams" && !t.retired && !t.internal && can("form:" + t.id));
+    const anyForm = IC.Forms.templates.some((t) => t.id !== "rams" && !t.retired && !t.internal && can("form:" + t.id) && IC.phoneOk("form:" + t.id));
     const both = can("workshop") && can("drawings"), side = both ? LS.get("homeSide", "site") : "site";
     const wsStaff = can("workshop") && !can("drawings"), siteStaff = can("drawings");
     const wire = () => document.querySelectorAll("[data-side]").forEach((b) => (b.onclick = () => { LS.set("homeSide", b.dataset.side); viewHome(); }));
@@ -116,14 +118,13 @@
     const hello = '<div class="hello"><div class="hello-h">' + (h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening") + ", " + esc(first) + '</div><div class="hello-d">' + esc(new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })) + "</div>" +
       (todayLine ? '<div class="hello-t">' + esc(todayLine) + "</div>" : "") + (can("time") && !onLeave ? '<div id="timeCard"></div>' : "") + "</div>";
 
+    // My hub ( 15 Dec 2026): hours, holidays, expenses, HR documents, cards and PPE behind one tile, so Home stays short
+    const hubBits = [hrc.sign ? hrc.sign + " to sign" : "", leaveLeft != null ? leaveLeft + " day" + (leaveLeft === 1 ? "" : "s") + " holiday left" : ""].filter(Boolean);
     const me = '<div class="section-h">Me</div><div class="tiles">' +
-      tile("leave", "#/leave", ICON.leave, "Holidays", leaveLeft != null ? leaveLeft + " day" + (leaveLeft === 1 ? "" : "s") + " left" : "Request and calendar") +
-      tile("hr", "#/hr/me", ICON.hr, "My HR", hrc.sign ? hrc.sign + " document" + (hrc.sign > 1 ? "s" : "") + " to sign" : "Details and documents") +
-      tile("expenses", "#/expenses", ICON.money, "Expenses", "Claims and receipts") +
-      (wsStaff ? tile("cards", "#/cards", ICON.card, "Weld certificates", "Qualifications, WPS") : tile("cards", "#/cards", ICON.card, "My cards", "CSCS, IPAF, PASMA …")) +
-      tile("form:ppe", "#/form-new/ppe", ICON.ppe, "Request PPE", ppeSub) +
+      (inNav("#/me") ? "" : '<a class="tile" href="#/me">' + ICON.hr + "<b>My hub</b><span>" + esc(hubBits.length ? hubBits.join(" · ") : "Hours, holidays, expenses, HR") + "</span></a>") +
       (can("manager") ? "" : tile("form:vehicle", "#/form-new/vehicle", '<img class="tile-photo" src="icons/bss-van-thumb.jpg" alt="">', "Vehicle check", vehDone ? "Done today" : "Before driving")) +
-      (wsStaff ? tile("ws-hours", "#/hours", ICON.clock, "My hours", "Book hours to jobs") : tile("time", "#/time", ICON.clock, "Timesheet", "Hours this week")) + "</div>";
+      // phones have no My work section, so POWRA (Safety) sits with the rest ( 9 Dec)
+      (phone && can("form:powra") && !inNav("#/forms") ? '<a class="tile" href="#/forms">' + ICON.hs + "<b>Safety</b><span>POWRA</span></a>" : "") + "</div>";
 
     // My work: by role
     const dOpen = IC.Deliveries.openCount();
@@ -131,22 +132,26 @@
       // the driver's day (25 Nov): today's drops in order, load, route in Maps
       (can("deliver") || can("deliver-all") ? '<a class="tile" href="#/run">' + ICON.jobs + "<b>Today's run</b><span>" + esc(IC.Deliveries.tile()) + "</span></a>" : "") +
       (can("deliver-all") ? '<a class="tile" href="#/deliveries">' + ICON.forms + "<b>Deliveries</b><span>" + (dOpen ? dOpen + " to deliver" : "Our van, every driver") + "</span></a>" : "") +
-      tile("hr-admin", "#/hr", ICON.hr, "HR", hrc.ready ? hrc.ready + " new starter" + (hrc.ready > 1 ? "s" : "") + " ready" : "People, documents, starters") +
-      (IC.wide() ? tile("app-admin", "#/admin", ICON.check, "App admin", "Roles, people, permissions") : ""); // computer screens only (23 Nov)
+      (IC.computer() ? tile("hr-admin", "#/hr", ICON.hr, "HR", hrc.ready ? hrc.ready + " new starter" + (hrc.ready > 1 ? "s" : "") + " ready" : "People, documents, starters") : "") +
+      (IC.computer() ? tile("app-admin", "#/admin", ICON.check, "App admin", "Roles, people, permissions") : ""); // computer screens only (23 Nov)
     const siteWork = tile("drawings", "#/jobs", ICON.jobs, can("all-jobs") ? "Projects" : "Drawings", can("all-jobs") ? "Live projects and packages" : "My jobs") +
-      (anyForm ? '<a class="tile" href="#/forms">' + ICON.hs + "<b>" + (can("form:powra") || can("form:toolbox") ? "Safety" : can("form:wscheck") ? "Checks" : "NCR") + "</b><span>" + (!can("form:powra") && !can("form:toolbox") ? (can("form:wscheck") ? "Crane and forklift checks, NCR" : "Report a non-conformance") : can("form:toolbox") ? (can("rams") ? "RAMS, toolbox talks, checks" : "Toolbox talks, checks") : "POWRA, near miss, report a problem") + "</span></a>" : "") +
+      (anyForm && !inNav("#/forms") ? '<a class="tile" href="#/forms">'  + ICON.hs + "<b>" + (can("form:powra") || can("form:toolbox") ? "Safety" : can("form:wscheck") ? "Checks" : "NCR") + "</b><span>" + (!can("form:powra") && !can("form:toolbox") ? (can("form:wscheck") ? "Crane and forklift checks, NCR" : "Report a non-conformance") : can("form:toolbox") ? (can("rams") ? "RAMS, toolbox talks, checks" : "Toolbox talks, checks") : "POWRA, near miss, report a problem") + "</span></a>" : "") +
       tile("qa", "#/qa", ICON.check, "QA", "Quality records by job") +
       tile("week", "#/week", ICON.jobs, "This week", can("team-week") ? "Me and the team" : can("crew") ? "My sites and who's with me" : "Where I'm working");
+    const eqHub = can("equip-review") || can("equip-check"), checksHref = eqHub ? "#/equip" : IC.Wire.canView() ? "#/wire" : can("form:wscheck") ? "#/form-new/wscheck" : "";
+    const checksTile = checksHref && !phone ? '<a class="tile" href="' + checksHref + '">' + ICON.check + "<b>Checks and equipment</b><span>" + (eqHub ? "Crane, forklift, inspections" + (IC.Wire.canView() ? ", wire" : "") : IC.Wire.canView() ? "Welding wire" : "Overhead crane, forklift") + "</span></a>" : "";
     const wsWork = tile("workshop", "#/workshop", ICON.jobs, "Workshop", "Fabrication status by job") +
       tile("ws-hours-team", "#/hours-team", ICON.clock, "Workshop hours", "Team hours, payroll sheet") +
       tile("board", "#/board", ICON.team, "Wall board", "Open on a TV screen") +
-      tile("form:wscheck", "#/form-new/wscheck", ICON.check, "Equipment checks", "Overhead crane, forklift") +
-      (wsStaff && anyForm ? '<a class="tile" href="#/forms">' + ICON.hs + "<b>NCR</b><span>Report a non-conformance</span></a>" : "");
+      // one tile for the whole checks area ( 15 Dec 2026): pre-use checks, inspections and certificates, welding wire, welding sets
+      checksTile +
+      (wsStaff ? tile("cards", "#/cards", ICON.card, "Weld certificates", "Qualifications, WPS") : "") +
+      (wsStaff && anyForm && !inNav("#/forms") ? '<a class="tile" href="#/forms">' + ICON.hs + "<b>NCR</b><span>Report a non-conformance</span></a>" : "");
     const area = both ? "" : siteStaff ? "Site" : wsStaff ? "Workshop" : can("deliver") && !can("manager") ? "Deliveries" : "Office";
     const workTiles = both ? (side === "workshop" ? mgmt + wsWork : mgmt + siteWork) : siteStaff ? mgmt + siteWork : wsStaff ? mgmt + wsWork : mgmt;
-    const work = (workTiles || both ? '<div class="section-h">My work' + (area ? ": " + area.toLowerCase() : "") + "</div>" : "") +
+    const work = phone ? '<div class="small muted phone-note">Everything else is on the tablet.</div>' : ((workTiles || both ? '<div class="section-h">My work' + (area ? ": " + area.toLowerCase() : "") + "</div>" : "") +
       (both ? '<div class="seg home-side"><button type="button" data-side="site" class="' + (side === "site" ? "on" : "") + '">Site</button><button type="button" data-side="workshop" class="' + (side === "workshop" ? "on" : "") + '">Workshop</button></div>' : "") +
-      (workTiles ? '<div class="tiles">' + workTiles + "</div>" : "") + '<div id="myweek"></div>' + '<div id="wsdash"></div>';
+      (workTiles ? '<div class="tiles">' + workTiles + "</div>" : "") + '<div id="myweek"></div>' + '<div id="wsdash"></div>');
 
     $("main").innerHTML = '<div class="home-grid"><div class="home-a">' + hello + '<div id="todo"></div>' + '<div id="notices"></div></div><div class="home-b">' + me + work + "</div></div>";
     if ($("timeCard")) IC.Time.card($("timeCard"));
@@ -169,23 +174,31 @@
     // RAMS to sign: only for the site you're on today (20 Nov: people can be reallocated before later days), i.e.
     // today's planner allocation and the job you're checked in at
     const todaySites = await sitesToday();
+    // RAMS, POWRA and crane plan rows are gathered by job: one row for a job with several things to do ( 15 Dec 2026)
+    const byJob = new Map();
+    const jobTodo = (j, html) => { if (!byJob.has(j.jobNumber)) byJob.set(j.jobNumber, []); byJob.get(j.jobNumber).push(html); };
     for (const j of can("rams") ? myJobs().filter((x) => todaySites.has(x.folder)) : []) {
       const r = await IC.Forms.ramsStatus(j);
-      for (const d of r.unsigned || []) todo.push('<a class="todo" href="#/form-new/rams/' + encodeURIComponent(j.folder) + "/" + encodeURIComponent(d.file.path) + '"><span class="ti safety">' + ICON.hs + "</span><span><b>Sign the " + esc(d.kind) + " for " + esc(j.jobNumber) + '</b><span class="small">' + esc(d.file.name) + "</span></span>›</a>");
+      for (const d of r.unsigned || []) jobTodo(j, '<a class="todo" href="#/form-new/rams/' + encodeURIComponent(j.folder) + "/" + encodeURIComponent(d.file.path) + '"><span class="ti safety">' + ICON.hs + "</span><span><b>Sign the " + esc(d.kind) + " for " + esc(j.jobNumber) + '</b><span class="small">' + esc(d.file.name) + "</span></span>›</a>");
     }
     // POWRA every day (20 Nov): supervisors carry one out each working day on the site they're on; the to-do stays
     // until they've submitted one for that job today
     if (roleOf(Data.profile) === "Supervisor" && can("form:powra")) {
       const mineToday = (await Data.list("forms")).filter((f) => f.templateId === "powra" && f.status !== "draft" && IC.sameDay(f.submittedAt || f.updatedAt, new Date()));
       for (const j of myJobs().filter((x) => todaySites.has(x.folder) && !mineToday.some((f) => f.jobFolder === x.folder)))
-        todo.push('<a class="todo" href="#/form-new/powra/' + encodeURIComponent(j.folder) + '"><span class="ti safety">' + ICON.hs + "</span><span><b>Today's POWRA for " + esc(j.jobNumber) + '</b><span class="small">' + esc(j.site || "") + " · before work starts</span></span>›</a>");
+        jobTodo(j, '<a class="todo" href="#/form-new/powra/' + encodeURIComponent(j.folder) + '"><span class="ti safety">' + ICON.hs + "</span><span><b>Today's POWRA for " + esc(j.jobNumber) + '</b><span class="small">' + esc(j.site || "") + " · before work starts</span></span>›</a>");
     }
     // RAMS / crane plan registers on today's sites with people still to sign (supervisors)
     if (roleOf(Data.profile) === "Supervisor") for (const j of myJobs().filter((x) => todaySites.has(x.folder))) {
       for (const x of (j.files || []).filter((f) => f.category === "H&S")) {
         const left = await IC.Forms.ramsStillToSign(j, x, await IC.Forms.ramsRegister(j, x));
-        if (left.length) todo.push('<a class="todo" href="#/register/' + encodeURIComponent(j.folder) + "/" + encodeURIComponent(x.path) + '"><span class="ti safety">' + ICON.hs + "</span><span><b>" + left.length + " still to sign the " + esc(IC.Forms.docKind(x)) + " for " + esc(j.jobNumber) + '</b><span class="small">' + esc(left.map((p) => p.name).join(", ")) + "</span></span>›</a>");
+        if (left.length) jobTodo(j, '<a class="todo" href="#/register/' + encodeURIComponent(j.folder) + "/" + encodeURIComponent(x.path) + '"><span class="ti safety">' + ICON.hs + "</span><span><b>" + left.length + " still to sign the " + esc(IC.Forms.docKind(x)) + " for " + esc(j.jobNumber) + '</b><span class="small">' + esc(left.map((p) => p.name).join(", ")) + "</span></span>›</a>");
       }
+    }
+    for (const [job, rows] of byJob) {
+      if (rows.length === 1) { todo.push(rows[0]); continue; }
+      const names = rows.map((r) => ((r.match(/<b>(.*?)<\/b>/) || [])[1] || "").replace(/ for [^<]*$/, "").replace(/<[^>]*>/g, ""));
+      todo.push('<details class="todo-group"><summary class="todo"><span class="ti safety">' + ICON.hs + "</span><span><b>" + esc(job) + ": " + rows.length + ' things to do</b><span class="small">' + esc(names.join(" · ")) + "</span></span>›</summary>" + rows.join("") + "</details>");
     }
     // workshop loads that are checked and loaded (managers): dispatch them on Goods Out once collected
     // welding set Monday check, calibration, sets outside the WPS, equipment checks due / unsafe (24 Nov)
@@ -193,7 +206,12 @@
     for (const t of IC.Query.todos()) todo.push('<a class="todo" href="' + t.href + '"><span class="ti">' + ICON.file + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc(t.sub) + "</span></span>›</a>");
     for (const t of IC.Diary.todos()) todo.push('<a class="todo" href="' + t.href + '"><span class="ti">' + ICON.forms + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc(t.sub) + "</span></span>›</a>");
     for (const t of IC.Deliveries.todos()) todo.push('<a class="todo' + (t.alert ? " alert-row" : "") + '" href="' + t.href + '"><span class="ti">' + ICON.jobs + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc(t.sub) + "</span></span>›</a>");
-    for (const t of await IC.Welding.todos()) todo.push('<a class="todo' + (t.alert ? " alert-row" : "") + '" href="' + t.href + '"><span class="ti safety">' + ICON.check + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc(t.sub) + "</span></span>›</a>");
+    // checks: anything unsafe or overdue (red) on its own row; the routine ones as one row to the Checks and equipment
+    // area ( 15 Dec 2026: Home too cluttered)
+    const checks = (await IC.Welding.todos()).concat(IC.Wire ? await IC.Wire.todos() : [], IC.Inspect ? await IC.Inspect.todos() : []);
+    const routine = checks.filter((t) => !t.alert);
+    const rolled = routine.length > 1 && (can("equip-review") || can("equip-check")) ? [{ href: "#/equip", title: routine.length + " checks to do", sub: routine.map((t) => t.title).join(" · ") }] : routine;
+    for (const t of checks.filter((t) => t.alert).concat(rolled)) todo.push('<a class="todo' + (t.alert ? " alert-row" : "") + '" href="' + t.href + '"><span class="ti safety">' + ICON.check + "</span><span><b>" + esc(t.title) + '</b><span class="small">' + esc(t.sub) + "</span></span>›</a>");
     if (can("fab-ready")) for (const w of await IC.Workshop.readyTodos())
       todo.push('<a class="todo" href="#/workshop/' + encodeURIComponent(w.wno) + '"><span class="ti">' + ICON.check + "</span><span><b>" + esc(w.wno) + ' is ready for dispatch</b><span class="small">' + esc([w.site, w.phase].filter(Boolean).join(" · ")) + " · checked and loaded</span></span>›</a>");
     wire();
@@ -221,6 +239,10 @@
       const ppe = await IC.Manager.ppePending();
       if (ppe.length) todo.push('<a class="todo" href="#/manager/ppe"><span class="ti safety">' + ICON.ppe + "</span><span><b>" + ppe.length + " PPE request" + (ppe.length > 1 ? "s" : "") + ' to review</b><span class="small">' + esc(ppe.map((f) => (f.userName || "").split(" ")[0]).join(", ")) + "</span></span>›</a>");
       if (e) todo.push('<a class="todo" href="#/expenses/team"><span class="ti">' + ICON.money + "</span><span><b>" + e + " expense claim" + (e > 1 ? "s" : "") + ' to approve</b></span>›</a>');
+    }
+    if (phone) for (let i = todo.length - 1; i >= 0; i--) {
+      const m = todo[i].match(/href="#\/([^"]*)"/), parts = m ? m[1].split("/") : null;
+      if (parts && !permitted(parts[0], parts.slice(1))) todo.splice(i, 1);
     }
     if (Data.pending) todo.push('<div class="todo info"><span class="ti">' + ICON.clock + "</span><span><b>" + Data.pending + ' item(s) waiting to send</b><span class="small">They\'ll go when you have signal</span></span></div>');
     if ($("todo")) $("todo").innerHTML = '<div class="section-h">Needs you</div>' + (todo.length ? todo.join("") : '<div class="todo info all-clear"><span class="ti">' + ICON.check + '</span><span><b>Nothing needs you right now</b><span class="small">Anything waiting on you shows here</span></span></div>');
@@ -496,8 +518,9 @@
     const p = Data.profile || {};
     const sh = sheet("<h3>" + esc(p.name || S.user.name) + "</h3><p>" + esc(S.user.emails[0]) + " · " + esc(roleOf(p) || "No role set up in the app") + "</p>" +
 
-      (p.isManager ? '<a class="btn block" href="#/manager" id="sMgrTools">Manager tools</a>' : "") +
-      '<a class="btn primary block" href="#/help" id="sHelp">How-to guides</a>' + '<a class="btn block" href="#/welcome" id="sWelcome">Welcome page</a>' + (IC.Notices.canPost() ? '<a class="btn block" href="#/notices/new" id="sNotice">Post a notice</a>' : "") +
+      (IC.onPhone() ? '<p class="small">On this phone: the simple app. Everything else is on a tablet or computer.</p>' : "") +
+      (p.isManager && !IC.onPhone() ? '<a class="btn block" href="#/manager" id="sMgrTools">Manager tools</a>' : "") +
+      '<a class="btn primary block" href="#/help" id="sHelp">How-to guides</a>' + '<a class="btn block" href="#/welcome" id="sWelcome">Welcome page</a>' + (IC.Notices.canPost() && !IC.onPhone() ? '<a class="btn block" href="#/notices/new" id="sNotice">Post a notice</a>' : "") +
       '<button class="btn block" id="sCheck">Check for updates</button>' + (DEMO ? '<button class="btn block" id="sReset">Demo: reset sample data</button>' : "") +
       '<button class="btn block" id="sOut">' + (DEMO ? "Switch sample login" : "Sign out") + "</button>" + '<button class="btn block" id="sClose">Close</button>');
     $("sCheck").onclick = () => { sh.close(); refresh(); };
@@ -514,18 +537,44 @@
 
   // Bottom bar on phones; on a computer screen (1024 px and wider) it becomes a side bar, with extra desktop-only entries
   // (the 6th item, true) for the screens office staff use most (23 Nov: open it as a proper website).
-  const NAV = [["", "Home", ICON.home, ["", "time", "manager", "cards", "card", "card-new", "hr", "notices", "welcome", "help"], ""],
-    ["hr/me", "My HR", ICON.hr, [], "hr", true], ["notices", "Notices", ICON.forms, [], "", true],
+  // The menu ( 15 Dec 2026): holidays, expenses, timesheet, My HR and cards live in My hub only, so they are not on the menu as well
+  const NAV = [["", "Home", ICON.home, ["", "manager", "skills", "notices", "welcome", "help"], ""],
+    ["me", "My hub", ICON.hr, ["me", "time", "leave", "leave-new", "expenses", "expense", "expense-new", "expense-mileage", "hr", "cards", "card", "card-new"], ""], ["notices", "Notices", ICON.forms, [], "", true],
     ["workshop", "Workshop", ICON.jobs, ["workshop"], "workshop-nav"], ["jobs", "Jobs", ICON.jobs, ["jobs", "job", "view", "project"], "drawings"], ["qa", "QA", ICON.check, ["qa", "snag"], "qa"], ["forms", "Forms", ICON.forms, ["forms", "form", "form-new"], "forms"],
-    ["leave", "Holidays", ICON.leave, ["leave", "leave-new"], "leave"], ["expenses", "Expenses", ICON.money, ["expenses", "expense", "expense-new", "expense-mileage"], "expenses"],
-    ["manager", "Manager tools", ICON.team, [], "manager", true], ["hr", "HR", ICON.team, [], "hr-team", true], ["admin", "App admin", ICON.check, [], "app-admin", true]];
-  const anyForm = () => IC.Forms.templates.some((t) => t.id !== "rams" && !t.retired && !t.internal && can("form:" + t.id));
+    ["manager", "Manager tools", ICON.team, [], "manager", true], ["hr", "HR", ICON.team, [], "hr-team", "computer"], ["admin", "App admin", ICON.check, [], "app-admin", "computer"]];
+  const anyForm = () => IC.Forms.templates.some((t) => t.id !== "rams" && !t.retired && !t.internal && can("form:" + t.id) && IC.phoneOk("form:" + t.id));
+  const PHONE_NAV = ["", "me", "forms"]; // Home, My hub, Forms (POWRA, PPE)
   const allowed = (f) => !f || (f === "forms" ? anyForm() : f === "workshop-nav" ? can("workshop") && !can("drawings") : f === "hr-team" ? can("hr-admin") || can("manager") : can(f));
+  // My hub: everything about me in one place ( 15 Dec 2026: timekeeping, holidays and expenses into the HR tile)
+  async function viewMyHub() {
+    setBar("My hub", "Hours, holidays, expenses, HR", true);
+    const ws = can("workshop") && !can("drawings"), phone = IC.onPhone();
+    const hrc = await IC.HR.homeCounts();
+    const leaveLeft = can("leave") ? (await IC.Leave.summary()).left : null;
+    const myPpe = can("form:ppe") ? (await Data.list("forms")).filter((f) => f.templateId === "ppe" && f.status !== "draft" && f.user === Data.profile.email).sort((a, b) => (b.submittedAt || "").localeCompare(a.submittedAt || ""))[0] : null;
+    const ppeSub = !myPpe ? "New or replacement" : myPpe.status === "submitted" ? "Waiting for a manager" : IC.ppeState(myPpe)[0] + " · " + IC.fmtDay(myPpe.decidedAt || myPpe.submittedAt);
+    const t = (f, href, icon, title, sub) => (can(f) && IC.phoneOk(f) ? '<a class="tile" href="' + href + '">' + icon + "<b>" + title + "</b><span>" + esc(sub) + "</span></a>" : "");
+    $("main").innerHTML = '<div class="tiles">' +
+      (ws && !phone ? t("ws-hours", "#/hours", ICON.clock, "My hours", "Book hours to jobs") : t("time", "#/time", ICON.clock, "Timesheet", "Hours this week")) +
+      t("leave", "#/leave", ICON.leave, "Holidays", leaveLeft != null ? leaveLeft + " day" + (leaveLeft === 1 ? "" : "s") + " left" : "Request and calendar") +
+      t("expenses", "#/expenses", ICON.money, "Expenses", "Claims and receipts") +
+      t("hr", "#/hr/me", ICON.hr, "My HR", hrc.sign ? hrc.sign + " document" + (hrc.sign > 1 ? "s" : "") + " to sign" : "Details and documents") +
+      // workshop staff: weld certificates sit in the workshop section of Home instead ( 15 Dec 2026)
+      (ws ? "" : t("cards", "#/cards", ICON.card, "My cards", "CSCS, IPAF, PASMA …")) +
+      t("form:ppe", "#/form-new/ppe", ICON.ppe, "Request PPE", ppeSub) + "</div>";
+  }
+  IC.route("me", viewMyHub);
+
+  // the menu entries this screen shows (bottom bar; side bar on a computer, with its desktop-only entries)
+  function navShown() {
+    return NAV.filter((n) => allowed(n[4]) && (!IC.onPhone() || PHONE_NAV.includes(n[0])) && (!n[5] || (n[5] === "computer" ? IC.computer() : IC.wide()))).map((n) => n[0]);
+  }
   function drawNav(name) {
     $("nav").hidden = false;
     // desktop-only entries light up by the longest matching address (#/hr/me is My HR, #/hr/... is HR); then Home is not lit
-    const hash = location.hash.replace(/^#\/?/, ""), list = NAV.filter((n) => allowed(n[4]));
-    const desk = list.filter((n) => n[5] && (hash === n[0] || hash.startsWith(n[0] + "/"))).sort((a, b) => b[0].length - a[0].length)[0];
+    const hash = location.hash.replace(/^#\/?/, ""), list = NAV.filter((n) => allowed(n[4]) && (!IC.onPhone() || PHONE_NAV.includes(n[0])) && (!n[5] || (n[5] === "computer" ? IC.computer() : IC.wide())));
+    const mine = /^hr\/(me|doc|details)/.test(hash); // my own HR pages belong to My hub, not the HR team screen
+    const desk = list.filter((n) => n[5] && !(mine && n[0] === "hr") && (hash === n[0] || hash.startsWith(n[0] + "/"))).sort((a, b) => b[0].length - a[0].length)[0];
     $("nav").innerHTML = '<div class="nav-brand desk-only"><img src="icons/bss-logo.jpg" alt="Bolton Steel Structures Ltd"></div>' +
       list.map(([h, t, ic, names, , d]) => '<a href="#/' + h + '" class="' + [d ? "desk-only" : "", (d ? desk && desk[0] === h : !desk && names.includes(name)) ? "on" : ""].filter(Boolean).join(" ") + '">' + ic + "<span>" + t + "</span></a>").join("");
   }
@@ -535,6 +584,7 @@
     // the Screens login only ever shows the wall board (21 Nov)
     // ... and, from the board, a job's progress and its drawings, read only (24 Nov)
     if (can("screens")) return name === "board" || name === "" || (name === "workshop" && !!args[0]) || name === "view";
+    if (IC.onPhone() && !onPhoneScreen(name, args)) return false;
     if (name === "board") return can("board");
     if (name === "workshop") return can("workshop");
     if (name === "hours") return can("ws-hours") || can("ws-hours-team");
@@ -543,6 +593,8 @@
     if (name === "weld-cert") return can("weld") || can("weld-admin");
     if (name === "weld-check") return can("weld") || can("weld-admin");
     if (name === "equip") return can("equip-review") || can("equip-check");
+    if (name === "wire") return IC.Wire.canView();
+    if (name === "inspect") return can("equip-review") || can("equip-check");
     if (name === "ws-perf") return can("ws-performance");
     if (name === "diary") return can("diary");
     if (name === "queries") return can("drawings") || can("workshop");
@@ -559,12 +611,23 @@
     if (["expenses", "expense", "expense-new", "expense-mileage"].includes(name)) return can("expenses");
     if (name === "time") return can("time");
     if (["cards", "card-new"].includes(name)) return can("cards");
-    if (name === "manager") return can("manager");
+    if (name === "manager" || name === "skills") return can("manager");
     if (name === "hr") return can("hr");
     if (name === "admin") return can("app-admin");
     if (name === "week") return can("week");
     if (name === "model") return can("model");
     return true;
+  }
+
+  // The screens a phone opens ( 9 Dec); the role must still allow each one (permitted, below).
+  function onPhoneScreen(name, args) {
+    const a = args[0] || "";
+    if (["", "me", "help", "welcome", "time", "leave-new", "expense", "expense-new", "expense-mileage", "cards", "card", "card-new", "forms", "form"].includes(name)) return true;
+    if (name === "notices") return a !== "new";
+    if (name === "leave" || name === "expenses") return a !== "team";
+    if (name === "hr") return ["me", "doc", "details"].includes(a);
+    if (name === "form-new") return ["rams", "powra", "ppe"].includes(a);
+    return false;
   }
 
   function route() {
@@ -575,7 +638,10 @@
     if (!S.user) { viewSignIn(); return; }
     drawNav(name);
     $("sheet").hidden = true;
-    if (!permitted(name, args)) { toast("That isn't part of your role in the app"); location.hash = "#/"; return; }
+    if (!permitted(name, args)) {
+      const tablet = IC.onPhone() && !onPhoneScreen(name, args);
+      toast(tablet ? "That's on the tablet, not the phone" : "That isn't part of your role in the app"); location.hash = "#/"; return;
+    }
     if (name === "" && can("screens")) location.replace("#/board");
     else if (name === "") viewHome();
     else if (name === "jobs") viewJobs(args).catch((e) => console.error(e));
@@ -588,7 +654,10 @@
   IC.refreshView = route;
 
   async function start() {
-    $("btnBack").onclick = () => (history.length > 1 ? history.back() : (location.hash = "#/"));
+    // back to the screen before, or Home when the app was opened on this screen (a link, a refresh)
+    let moves = 0;
+    window.addEventListener("hashchange", () => { moves++; });
+    $("btnBack").onclick = () => (moves > 0 ? history.back() : (location.hash = "#/"));
     $("btnRefresh").onclick = () => refresh();
     $("btnMenu").onclick = accountSheet;
     window.addEventListener("hashchange", route);

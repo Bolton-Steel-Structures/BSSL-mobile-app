@@ -43,7 +43,7 @@
     setBar("Holidays", "Leave year " + leaveYear().label, false);
     const s = await summary(), mine = (await Data.list("leave")).sort((a, b) => b.from.localeCompare(a.from));
     const now = new Date(), y = now.getFullYear(), m = now.getMonth() + off, ref = new Date(y, m, 1);
-    $("main").innerHTML = (Data.profile.isManager ? '<div class="tabs"><a class="on" href="#/leave">Mine</a><a href="#/leave/team">Team</a></div>' : "") +
+    $("main").innerHTML = (Data.profile.isManager && !IC.onPhone() ? '<div class="tabs"><a class="on" href="#/leave">Mine</a><a href="#/leave/team">Team</a></div>' : "") +
       '<div class="stats"><div><b>' + s.left + "</b><span>days left</span></div><div><b>" + s.taken + "</b><span>approved</span></div><div><b>" + s.pend + "</b><span>waiting</span></div><div><b>" + s.allow + "</b><span>allowance</span></div></div>" +
       '<a class="btn primary block" href="#/leave-new">Request holiday</a>' +
       '<div class="cal-nav"><a class="link" href="#/leave/me/' + (off - 1) + '">‹</a><b>' + monthName(ref.getFullYear(), ref.getMonth()) + '</b><a class="link" href="#/leave/me/' + (off + 1) + '">›</a></div>' +

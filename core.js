@@ -527,7 +527,7 @@
       const all = SAMPLES.filter((x) => x.role !== "Screens").map((x) => [x.email, x.name, x.role]).concat(this.team.slice(2), this.wsTeam.filter((t) => !SAMPLES.some((x) => x.email === t[0])));
       const vans = { "sam.carter@example.com": "BX21 KLM", "jordan.lee@example.com": "BV19 FHP", "r.cole@example.com": "BN70 XRT" };
       return all.map(([email, name, role]) => ({ name, email, bss: !ws(role) || role === "Workshop Director" ? !ws(role) : false, workshop: ws(role) || role === "Manager",
-        roles: role === "Fabricator/Welder" ? [role, "Equipment Checker"] : [role], appAdmin: role === "Manager", manager: role === "Manager" || role === "Workshop Director" ? "No approver needed" : ws(role) ? "Paul Shaw" : "Alex Morgan",
+        roles: role === "Fabricator/Welder" ? [role, "Equipment Checker", "Wire Controller"] : [role], appAdmin: role === "Manager", manager: role === "Manager" || role === "Workshop Director" ? "No approver needed" : ws(role) ? "Paul Shaw" : "Alex Morgan",
         deputy: "", van: !!vans[email], vanReg: vans[email] || "", clocksIn: /Operative|Supervisor|Fabricator/.test(role) && role !== "Workshop Manager", notes: "" }));
     },
     // welding sets, certificates, checks, activities, pauses (24 Nov): added once, on top of the main demo data.
@@ -573,7 +573,7 @@
     },
     // the listed forklifts and cranes (24 Nov), added once
     async seedEquip() {
-      if (LS.get("demoSeededEq", 0) === 1) return;
+      if (LS.get("demoSeededEq", 0) === 1) return this.seedWire();
       const put = (kind, rec) => Store.put({ key: kind + ":" + rec.id, kind, rec }, "records"), now = new Date();
       const d = (off) => { const x = new Date(now); x.setDate(x.getDate() + off); return isoDate(x); };
       // the listed forklifts and cranes (fictional numbers)
@@ -582,6 +582,38 @@
       // crane checks recorded before the list name Crane 1
       for (const r of await Store.all("records")) if (r.kind === "forms" && r.rec.templateId === "wscheck" && /Overhead crane/.test(r.rec.values.equipType) && !r.rec.values.equipRef) { r.rec.values.equipRef = "Crane 1"; await Store.put(r, "records"); }
       LS.set("demoSeededEq", 1);
+      await this.seedWire();
+    },
+    // welding wire and the inspections / certificates register (15 Dec 2026), added once
+    async seedWire() {
+      if (LS.get("demoSeededWire", 0) === 1) return;
+      const put = (kind, rec) => Store.put({ key: kind + ":" + rec.id, kind, rec }, "records"), now = new Date();
+      const at = (off, h) => { const x = new Date(now); x.setDate(x.getDate() + off); x.setHours(h || 9, 0, 0, 0); return x.toISOString(); };
+      const d = (off) => isoDate(new Date(at(off)));
+      const tom = ["t.reid@example.com", "Tom Reid"], chris = ["c.dale@example.com", "Chris Dale"];
+      // a tiny sample "certificate" so Open works in the demo (no real certificate)
+      const cert = (kind) => ({ kind, fileName: kind + " (sample).txt", fileType: "text/plain", fileData: "data:text/plain;base64," + btoa("Sample " + kind + " for the demo. Not a real certificate."), addedAt: at(-40), addedBy: tom[1] });
+      const lot = (id, batch, recv, act, end, certs) => put("wirelot", { id, batch, supplier: "Welding Supplies Ltd (sample)", product: "G3Si1 (BS EN ISO 14341-A G 42 4 M21 3Si1)", diameter: "1.2 mm", reels: "20", orderRef: "",
+        receivedAt: at(recv), photos: [], certs, activatedAt: act == null ? "" : at(act, 7), activatedBy: act == null ? "" : tom[1], endedAt: end == null ? "" : at(end, 7), user: tom[0], userName: tom[1], createdAt: at(recv), updatedAt: at(recv) });
+      await lot("wire-demo-1", "DEMO-24117", -70, -60, -12, [cert("3.1 inspection certificate"), cert("Declaration of Performance")]);
+      await lot("wire-demo-2", "DEMO-25203", -20, -12, null, [cert("3.1 inspection certificate")]);
+      await lot("wire-demo-3", "DEMO-25388", -2, null, null, []);
+      for (const [off, rh, ok] of [[-15, 48, true], [-8, 52, true], [-1, 55, true]]) await put("wirehum", { id: "hum-demo" + off, store: "Wire store", rh, temp: 14, ok, note: "", photo: null, user: tom[0], userName: tom[1], createdAt: at(off, 8), updatedAt: at(off, 8) });
+      // inspections and certificates register
+      const item = (id, type, ref, location, extra) => put("inspitem", Object.assign({ id, type, ref, location, status: "In use", createdAt: at(-90) }, extra || {}));
+      await item("in-pat", "PAT test", "Portable tools (all)", "Tool store");
+      await item("in-shutter", "Roller shutter (PUWER)", "Shutter 1", "Bay 1 door");
+      await item("in-burn", "Burning gear", "Burning set 1", "Bay 2");
+      await item("in-ext", "Fire extinguisher", "Ext 1 (CO2)", "Office door");
+      await item("in-saw", "Saw and cutting fluid", "Big Bandsaw", "Bay 1", { phMin: 8.5, phMax: 9.5 });
+      const ic = (item, done, due, by) => put("inspcert", { id: "ic-" + item, item, done: d(done), due: d(due), by, certNo: "", result: "Pass", fileName: "", user: chris[0], userName: chris[1], createdAt: at(done), updatedAt: at(done) });
+      await ic("in-pat", -340, 25, "PAT testing company (sample)"); await ic("in-shutter", -380, -15, "Door engineer (sample)"); await ic("in-burn", -100, 265, "Gas supplier (sample)"); await ic("in-ext", -200, 165, "Fire company (sample)");
+      await put("inspcheck", { id: "ick-saw", item: "in-saw", date: d(-9), answers: {}, ph: 9.0, ok: true, note: "", user: tom[0], userName: tom[1], createdAt: at(-9), updatedAt: at(-9) });
+      await put("inspcheck", { id: "ick-burn", item: "in-burn", date: d(-2), answers: {}, ok: true, note: "", user: tom[0], userName: tom[1], createdAt: at(-2), updatedAt: at(-2) });
+      // Tom (already set up) also keeps the welding wire
+      const st = await Store.get("settings:app", "records");
+      if (st && st.rec && st.rec.people) { const p = st.rec.people.find((x) => x.email === tom[0]); if (p && !(p.roles || []).includes("Wire Controller")) { p.roles = (p.roles || []).concat(["Wire Controller"]); await Store.put(st, "records"); } }
+      LS.set("demoSeededWire", 1);
     },
     async seed() {
       if (LS.get("demoSeeded", 0) === 9) return this.seedWorkshop();
@@ -654,7 +686,7 @@
       await card(sam, "CPCS", "CP-118842", "A60 telehandler", 700, true);
       await card(mark, "Welder qualification (BS EN ISO 9606-1)", "WQ-0417", "135 P FW 1.1 S t10 PB ml", 90, true);
       LS.set("demoSeeded", 9);
-      LS.del("demoSeededWs"); LS.del("demoSeededEq"); await this.seedWorkshop();
+      LS.del("demoSeededWs"); LS.del("demoSeededEq"); LS.del("demoSeededWire"); await this.seedWorkshop();
     }
   };
   // ---------------------------------------------------------------- UI helpers
@@ -665,7 +697,11 @@
 
   function setBar(title, sub, back) {
     $("barTitle").textContent = title; $("barSub").textContent = sub || "";
-    $("btnBack").hidden = !back; $("barMark").hidden = !!back;
+    // a back arrow on every screen but Home ( 15 Dec 2026: "I have to click right back to the beginning on every
+    // page"); never on sign-in, the new starter's link or the wall board login
+    const name = location.hash.replace(/^#\/?/, "").split("/")[0];
+    const show = !!back || (!!S.user && name !== "" && name !== "join" && !can("screens"));
+    $("btnBack").hidden = !show; $("barMark").hidden = show;
   }
 
   function sheet(html, onClose) {
@@ -863,8 +899,33 @@
       viewableJobs().map((j) => '<option value="' + esc(j.folder) + '"' + (j.folder === selected ? " selected" : "") + ">" + esc(j.jobNumber + " · " + (j.site || j.customer || "")) + "</option>").join("");
   }
 
+  // ---------------------------------------------------------------- phone or tablet ( 9 Dec)
+  // Phones get a stripped-back app for operatives: clock in and out, notices, POWRA, signing RAMS, holidays, expenses,
+  // My HR, My cards, timesheet and PPE requests. Tablets (one per van) and computers get every feature the role allows.
+  // A touch screen whose short side is under 600 px is a phone; 600 px or more is a tablet (either way up, and iPads,
+  // which say they're Macs, count by their touch screen); no touch screen is a computer.
+  // To try it on a PC: add ?device=phone (or tablet, computer) to the address; ?device=auto goes back to detecting.
+  const PHONE_FEATURES = ["time", "rams", "leave", "expenses", "hr", "cards", "form:powra", "form:ppe"];
+  (function () {
+    const q = new URLSearchParams(location.search).get("device");
+    if (q === "auto") LS.set("device", null); else if (["phone", "tablet", "computer"].includes(q)) LS.set("device", q);
+  })();
+  function device() {
+    const forced = LS.get("device", null);
+    if (forced) return forced;
+    const touch = (navigator.maxTouchPoints || 0) > 0 || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    if (!touch) return "computer";
+    return Math.min(screen.width || 0, screen.height || 0) >= 600 ? "tablet" : "phone";
+  }
+  const onPhone = () => device() === "phone";
+  // false only for a feature that's kept off phones; who the person is (their roles) is still can()
+  const phoneOk = (feature) => !onPhone() || PHONE_FEATURES.includes(feature);
+  document.documentElement.dataset.device = device();
+
   window.IC = {
-    wide: () => window.matchMedia("(min-width: 1024px)").matches, // a computer screen: desktop-only screens (App admin)
+    wide: () => window.matchMedia("(min-width: 1024px)").matches, // a wide screen: desktop-only screens (Manager tools, Notices)
+    computer: () => window.matchMedia("(min-width: 1024px)").matches && device() === "computer", // a computer, not a tablet turned sideways: App admin and HR ( 15 Dec 2026)
+    device, onPhone, phoneOk, PHONE_FEATURES,
     CFG, DEMO, LS, SAMPLES, can, roleOf, rolesOf, roleKey, ROLE_LABEL, Settings, paidMs, $, esc, pad, fmtDate, fmtDay, fmtTime, fmtMoney, fmtHours, isoDate, parseDate, uid, sameDay, distanceM, fmtDistance,
     Store, Src, Graph, Api, Data, routes, route, status, setBar, sheet, ask, toast, shrinkImage, stampPhoto, fmtStamp, signaturePad, locate,
     loadBankHolidays, isBankHoliday, isWorkingDay, workingDays, S, myJobs, myWeek, jobByFolder, viewableJobs, jobOptions, cranesOn, DEMO_TEAM: Demo.team

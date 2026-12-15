@@ -274,7 +274,7 @@
       link("#/hr/people", IC.ICON.team, "People", "Details, documents, training, absence") +
       (isAdmin() ? link("#/hr/docs", IC.ICON.check, "Documents", "Policies, handbook, induction pack · " + unsigned.length + " people with documents to sign") : "") +
       link("#/hr/absence", IC.ICON.leave, "Absence", abs.length + " in the last 12 months") +
-      (can("manager") ? link("#/manager/cards", IC.ICON.card, "Training matrix", "Cards and tickets, expiry dates") : "") +
+      (can("manager") ? link("#/skills", IC.ICON.card, "Training and skills matrix", "Skills reviews, training, welder checks, tickets") : "") +
       (noInduct.length ? '<div class="flag">Company induction not recorded: ' + esc(noInduct.map(name).join(", ")) + "</div>" : "");
   }
 

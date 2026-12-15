@@ -222,7 +222,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand-orang
 /* status pills */
 .pill.pending, .pill.warn { background: var(--amber-light); color: #8A4B00; border-color: transparent; }
 .pill.approved, .pill.paid { background: var(--ok-light); color: var(--ok); border-color: transparent; }
-.pill.declined { background: #FDE7E9; color: var(--danger); border-color: transparent; }
+.pill.declined, .pill.bad { background: #FDE7E9; color: var(--danger); border-color: transparent; }
 .pill.cancelled { text-decoration: line-through; }
 
 /* holidays and expenses */
@@ -431,7 +431,8 @@ html, body { height: 100%; overflow: hidden; }
 body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overscroll-behavior: none; }
 .bar, .status, .tabbar { flex: none; }
 .tabbar { position: static; }
-main { flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0; box-sizing: border-box; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+/* room for the scroll bar is kept even when a page doesn't scroll, so tiles don't shift when it appears ( 15 Dec 2026: Home moved slightly between Site and Workshop) */
+main { flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0; box-sizing: border-box; overflow-y: auto; scrollbar-gutter: stable; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   padding: 12px max(16px, calc((100% - 900px) / 2 + 16px)) 24px; }
 main:has(.board) { padding-left: 16px; padding-right: 16px; }
 .sticky-actions { bottom: 0; }
@@ -635,3 +636,40 @@ button.tile-row.hp-row { width: 100%; text-align: left; font: inherit; border: 0
 button.link[data-del] { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; }
 /* long values (email addresses) wrap inside detail cards instead of pushing the page sideways (layout check, 4 Dec 2026) */
 .kv div > span { flex: none; } .kv div > b { min-width: 0; overflow-wrap: anywhere; }
+.phone-note { margin: 16px 4px; color: var(--sub); }
+
+/* bulk import of welding set certificates (15 Dec 2026): one block per file to fill in */
+.bulk-row { display: grid; grid-template-columns: 64px 1.1fr 0.8fr 1.6fr 1.6fr 84px; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.bulk-row .bulk-f { grid-column: 1 / -1; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.bulk-row label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--sub); min-width: 0; }
+.bulk-row input, .bulk-row select { width: 100%; min-width: 0; box-sizing: border-box; font-size: 15px; padding: 8px 6px; }
+@media (max-width: 640px) { .bulk-row { grid-template-columns: 1fr 1fr 1fr; } }
+
+/* training and skills matrix (skills.js) */
+.tbl.skm th { vertical-align: bottom; }
+.tbl.skm th .vh { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; max-height: 210px; white-space: nowrap; font-weight: 600; }
+.tbl.skm td.sk { text-align: center; font-weight: 700; min-width: 26px; }
+td.sk.g0 { background: #FDE7E9; color: var(--danger); } td.sk.g1 { background: var(--amber-light); } td.sk.g2 { background: var(--ok-light); } td.sk.g3 { background: var(--ok); color: #fff; }
+td.sk.na { color: var(--sub); font-size: 11px; font-weight: 400; }
+.sk-legend span::before { display: none; } .sk-legend b { display: inline-block; min-width: 18px; text-align: center; border-radius: 3px; margin-right: 2px; }
+.sk-legend .g0 b { background: #FDE7E9; color: var(--danger); } .sk-legend .g1 b { background: var(--amber-light); } .sk-legend .g2 b { background: var(--ok-light); } .sk-legend .g3 b { background: var(--ok); color: #fff; }
+.sk-key { margin: 8px 0; }
+.sk-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.sk-row .seg button { min-width: 44px; }
+.tbl.trm th .small { display: block; font-weight: 400; }
+.tbl.trm td .small { display: block; font-weight: 400; }
+.req.dim { opacity: .6; }
+.btn.link { background: none; border: 0; padding: 0; min-height: 0; color: var(--link); text-decoration: underline; font-weight: 400; }
+
+/* a job with several things to do is one row that opens to show them ( 15 Dec 2026) */
+.todo-group { margin-bottom: 8px; }
+.todo-group > summary { list-style: none; cursor: pointer; margin-bottom: 0; }
+.todo-group > summary::-webkit-details-marker { display: none; }
+.todo-group[open] > summary { margin-bottom: 6px; }
+.todo-group > .todo { margin-left: 14px; }
+
+/* every button and tap target is at least 44 px ( 15 Dec 2026: gloves on a shared tablet) */
+.btn.sm, .small-btn, .seg button, .admin-acts .btn, .vbanner.vsheet .btn, .link, .pc-a .link, .tabs a, .tabs button, .chip, button.chip { min-height: 44px; }
+.btn.sm, .small-btn, .admin-acts .btn { padding-top: 0; padding-bottom: 0; }
+.seg button { min-width: 56px; }
+.tabs a, .tabs button { display: inline-flex; align-items: center; justify-content: center; }

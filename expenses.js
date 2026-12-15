@@ -30,7 +30,7 @@
   route("expenses", async (args) => {
     const team = args[0] === "team" && Data.profile && Data.profile.isManager;
     setBar("Expenses", team ? "Team" : "", false);
-    const tabs = Data.profile.isManager ? '<div class="tabs"><a' + (team ? "" : ' class="on"') + ' href="#/expenses">Mine</a><a' + (team ? ' class="on"' : "") + ' href="#/expenses/team">Team</a></div>' : "";
+    const tabs = Data.profile.isManager && !IC.onPhone() ? '<div class="tabs"><a' + (team ? "" : ' class="on"') + ' href="#/expenses">Mine</a><a' + (team ? ' class="on"' : "") + ' href="#/expenses/team">Team</a></div>' : "";
     if (team) {
       const ts = await Data.teamSet(), all = (await Data.list("expenses", "team")).filter((e) => ts.has(e.user)).sort((a, b) => b.date.localeCompare(a.date));
       const pend = all.filter((e) => e.status === "pending" && e.user !== Data.profile.email), appr = all.filter((e) => e.status === "approved");

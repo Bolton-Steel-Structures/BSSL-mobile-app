@@ -271,6 +271,7 @@
       (myPause && !mine ? '<div class="note warn fab-now"><b>Paused: ' + esc(VERB[myPause.stage] + " " + (myPause.pieceName || myPause.mark)) + "</b> · " + esc(myPause.reason.toLowerCase() + (myPause.note ? ": " + myPause.note : "")) + " since " + esc(fmtTime(myPause.createdAt)) + (myPause.wno === j.wno ? '<div class="row"><button class="btn sm primary" data-pc="resume" data-k="' + esc(myPause.line + "|" + myPause.piece) + '">Resume</button></div>' : " (job " + esc(myPause.wno) + ")") + "</div>" : "") +
       (mine ? '<div class="note fab-now"><b>You are ' + VERB[mine.stage] + " " + esc(mine.pieceName || mine.mark) + (mine.wno !== j.wno ? " (job " + esc(mine.wno) + ")" : "") + "</b> since " + esc(fmtTime(mine.createdAt)) + (mine.wno === j.wno ? '<div class="row"><button class="btn sm" data-pc="pause" data-k="' + esc(mine.line + "|" + mine.piece) + '">Pause</button><button class="btn sm primary" data-pc="finish" data-k="' + esc(mine.line + "|" + mine.piece) + '">Done: ' + LABEL[mine.stage].toLowerCase() + "</button></div>" : "") + "</div>" : "") +
       (can("ws-hours") ? '<button class="btn block" id="fabHours">Book hours to this job</button>' : "") +
+      (p.ready && IC.CheckSheet ? '<button class="btn block" id="fabSheet">Fabrication check sheet (PDF)</button><div class="small muted" id="fabSheetNote"></div>' : "") +
       (draws.length ? '<details class="fab-docs"><summary>Fabrication details (' + draws.length + " drawings" + (withDwg < j.lines.length ? "; " + (j.lines.length - withDwg) + " assemblies have no drawing of their own" : "") + ")</summary>" + draws.map((f) => '<a class="doc-link" href="#/view/' + encodeURIComponent(j.bssFolder) + "/" + encodeURIComponent(f.path) + '">' + esc(f.name) + "</a>").join("") + "</details>" : "") +
       '<div class="chips fab-filter">' + F.map(([k, n]) => '<a class="pill' + (k === filter ? " on" : "") + '" href="#/workshop/' + encodeURIComponent(wno) + "/" + k + '">' + n + "</a>").join("") + "</div>" +
       '<input type="search" id="fabSearch" class="fab-search" placeholder="Search mark or section" aria-label="Search assemblies" autocomplete="off" autocapitalize="characters" value="' + esc(search[wno] || "") + '">' +
@@ -288,6 +289,10 @@
       if ($("fabNone")) $("fabNone").hidden = !shown.length || marks.size > 0;
       if ($("fabAll")) { $("fabAll").hidden = !marks.size; $("fabAll").textContent = "Mark all " + marks.size + " shown as " + LABEL[filter].toLowerCase(); }
     };
+    if ($("fabSheet")) {
+      $("fabSheet").onclick = async () => { try { await IC.CheckSheet.open(j); } catch (e) { console.error(e); toast("Couldn't make the check sheet: " + e.message); } };
+      IC.CheckSheet.filed(j).then((f) => { if ($("fabSheetNote")) $("fabSheetNote").textContent = f ? "Sent to the office: filed in job folder 09 - QA as " + f.name : j.bssFolder ? "Opens the sheet; it is filed in 09 - QA when the job is checked and loaded." : "Not linked to a BSS job, so not filed."; });
+    }
     if ($("fabHours")) $("fabHours").onclick = () => IC.WsHours.bookSheet(IC.isoDate(new Date()), (Data.profile || {}).email, () => toast("Booked: see My hours"), j.wno);
     $("fabSearch").oninput = () => { search[wno] = $("fabSearch").value; applySearch(); };
     const missing = j.lines.filter((l) => !dwg(l)).map((l) => String(l.mark).trim().toUpperCase());
@@ -312,17 +317,19 @@
       const i = STAGES.findIndex((x) => x[0] === s), P = states[l.key];
       const ok = (x) => !x.at[s] && (i === 0 || x.at[STAGES[i - 1][0]]) && !(s === "checked" && x.by.welded && x.by.welded.user === me());
       const pick = piece ? P.filter((x) => x.n === piece) : P.filter(ok).slice(0, qty);
+      // Welded: the welding wire batch active now goes on the record ( 15 Dec 2026; wire.js)
+      const wire = s === "welded" && IC.Wire ? await IC.Wire.stamp() : {};
       for (const x of pick) {
-        await Data.save("fab", Object.assign({ wno: j.wno, mark: l.mark, line: l.key, stage: s, qty: 1, piece: x.n }, stamped ? { stamped: true } : {}));
+        await Data.save("fab", Object.assign({ wno: j.wno, mark: l.mark, line: l.key, stage: s, qty: 1, piece: x.n }, stamped ? { stamped: true } : {}, wire));
         x.at[s] = true;
         if (mine && mine.line === l.key && mine.piece === x.n) await Data.save("fabwork", { wno: j.wno, mark: l.mark, line: l.key, piece: x.n, stage: mine.stage, action: "stop" });
       }
       // older ticks without a piece number: a remainder the pieces couldn't take is kept as before
-      if (!piece && pick.length < qty) await Data.save("fab", { wno: j.wno, mark: l.mark, line: l.key, stage: s, qty: qty - pick.length });
+      if (!piece && pick.length < qty) await Data.save("fab", Object.assign({ wno: j.wno, mark: l.mark, line: l.key, stage: s, qty: qty - pick.length }, wire));
     }
     async function after() {
       const now = progress(j, tally(j, await Data.list("fab", "team")));
-      if (now.ready && !p.ready) { await Data.save("fabready", { wno: j.wno }); toast(j.wno + " is checked and loaded: the office has been told the load is ready for dispatch"); }
+      if (now.ready && !p.ready) { await Data.save("fabready", { wno: j.wno }); try { if (IC.CheckSheet) await IC.CheckSheet.file(j); } catch (e) { console.warn("check sheet", e); } toast(j.wno + " is checked and loaded: the office has been told the load is ready for dispatch"); }
       viewJob(wno, filter);
     }
     $("main").querySelectorAll(".fab-b").forEach((b) => (b.onclick = () => {
@@ -419,7 +426,7 @@
   // Home to-do for managers: loads that became ready in the last 3 days (the office then dispatches on Goods Out)
   IC.Workshop = {
     dashboardHtml,
-    workOf, PAUSE, progress, tally, jobsList: () => jobs(),
+    workOf, PAUSE, progress, tally, pieceStates, jobsList: () => jobs(),
     jobs,
     drawingFor,
     // the BSS job a workshop job is linked to: workshop staff may open its drawings (and nothing else of the job)

@@ -113,6 +113,7 @@
      "onHire": "2026-11-09",
      "offHire": "",
      "type": "Telehandler",
+     "spec": "14 m",
      "model": "JCB 540-140",
      "ref": "T1402",
      "attachments": "Lifting jib, Chains"
@@ -126,6 +127,7 @@
      "onHire": "2026-11-16",
      "offHire": "",
      "type": "Genie SuperLift",
+     "spec": "SuperLift Advantage SLA-20",
      "model": "Genie SLA-20",
      "ref": "SL-0077",
      "attachments": ""

@@ -13,7 +13,7 @@
   // the Workshop Manager gets Manager tools for the workshop team: clocking, holidays, expenses, certificates,
   // equipment checks; no site check-in alert, site plant or site timesheets
   const wsMode = () => IC.roleOf(Data.profile).startsWith("Workshop");
-  const awayText = (e) => (e.site === "Workshop" ? "away from the workshop, " : "away from site, ") + fmtDistance(e.distanceM);
+  const awayText = (e) => (e.wrongSite && !(e.distanceM > IC.CFG.checkInRadiusM) ? "not the planned site (" + (e.plannedJob || "planner") + ")" : (e.site === "Workshop" ? "away from the workshop, " : "away from site, ") + fmtDistance(e.distanceM));
   const onLeave = (all, email, iso) => all.find((r) => r.user === email && r.status === "approved" && r.from <= iso && iso <= r.to);
 
   async function load() {
@@ -138,6 +138,7 @@
       (ws ? "" : link("#/manager/plant", IC.ICON.check, "Plant checks", "Every machine on every job this week")) +
       (vc ? link("#/manager/vehicles", IC.ICON.check, "Vehicle checks", vc.today.length + " checked today" + (vc.missing.length ? " · " + vc.missing.length + " not done" : "") + (vc.defects.length ? " · " + vc.defects.length + " with a defect" : ""), vc.defects.length) : "") +
       (IC.can("workshop") ? link("#/manager/equipment", IC.ICON.check, "Workshop equipment checks", eq.defects ? eq.defects + " not safe or with a defect this week" : eq.missing ? eq.missing + " not checked today" : "Overhead cranes and forklifts this week", eq.defects) : "") +
+      ((sk) => link("#/skills", IC.ICON.card, "Training and skills matrix", sk.total ? [sk.rev ? sk.rev + " skills review" + (sk.rev > 1 ? "s" : "") + " due" : "", sk.tr ? sk.tr + " training renewal" + (sk.tr > 1 ? "s" : "") : "", sk.wc ? sk.wc + " welder check" + (sk.wc > 1 ? "s" : "") + " due" : ""].filter(Boolean).join(" · ") : "Skills, training and welders all in date", sk.total))(await IC.Skills.summary()) +
       link("#/manager/cards", IC.ICON.card, ws ? "Weld certificates" : "Competency cards", cardsDue.length || noCscs.length ? [cardsDue.length ? cardsDue.length + " expiring or expired" : "", noCscs.length ? noCscs.length + " with no CSCS / CPCS on record" : ""].filter(Boolean).join(" · ") : "All in date", cardsDue.length + noCscs.length) +
       '<div class="section-h">Today</div>' + (states.length ? states.map((s) =>
         '<a class="tile-row mt-' + s.cls + '" href="#/manager/person/' + encodeURIComponent(s.p.email) + '/0"><span class="avatar">' + esc(initials(s.p.name)) + "</span><span><b>" + esc(s.p.name) + '</b><span class="small">' + esc(s.state) + "</span>" +
@@ -208,12 +209,25 @@
     const types = ["CSCS"].concat([...new Set(d.cards.map(name))].filter((t) => t !== "CSCS").sort());
     const cell = (c) => { if (!c) return "<td></td>"; const s = IC.Cards.state(c);
       return '<td class="cc ' + s.cls + '"><a href="#/card/' + c.id + '">' + (c.expiry ? esc(parseDate(c.expiry).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "2-digit" })) : "✓") + (IC.Cards.checked(c) ? "" : "*") + "</a></td>"; };
-    $("main").innerHTML = '<div class="legend"><span class="approved">In date</span><span class="pending">Expires within ' + IC.Cards.SOON_DAYS + ' days</span><span class="declined">Expired</span></div>' +
+    // Who holds… ( 4 Dec 2026: "who has IPAF on their training record?"): pick a card, see everyone holding it
+    const pick = IC.LS.get("whoHolds", "IPAF"), all = [...new Set(IC.Cards.TYPES.filter((t) => t !== "Other").concat(types))];
+    $("main").innerHTML = '<div class="card" id="whoHolds"><b>Who holds…</b><div class="row" style="gap:8px;margin-top:6px"><select id="whType" aria-label="Card">' +
+      all.map((t) => "<option" + (t === pick ? " selected" : "") + ">" + esc(t) + "</option>").join("") + '</select><label class="small"><input type="checkbox" id="whOld"> include expired</label></div><div id="whList"></div></div>' +
+      '<div class="legend"><span class="approved">In date</span><span class="pending">Expires within ' + IC.Cards.SOON_DAYS + ' days</span><span class="declined">Expired</span></div>' +
       '<div class="scroll-x"><table class="tbl cards-m"><thead><tr><th>Name</th>' + types.map((t) => "<th>" + esc(t) + "</th>").join("") + "</tr></thead><tbody>" +
       d.team.map((p) => { const mine = d.cards.filter((c) => c.user === p.email);
         return "<tr><td><a href=\"#/manager/person/" + encodeURIComponent(p.email) + '/0">' + esc(p.name) + "</a></td>" + types.map((t) => { const c = mine.filter((x) => name(x) === t).sort((a, b) => (b.expiry || "").localeCompare(a.expiry || ""))[0]; return t === "CSCS" && !c ? '<td class="cc declined">none</td>' : cell(c); }).join("") + "</tr>"; }).join("") +
       "</tbody></table></div>" +
       '<button class="btn block" id="csv">Export (CSV)</button>';
+    const holders = () => {
+      const t = $("whType").value, old = $("whOld").checked; IC.LS.set("whoHolds", t);
+      const rows = d.team.map((p) => { const c = d.cards.filter((x) => x.user === p.email && name(x) === t).sort((a, b) => (b.expiry || "9999").localeCompare(a.expiry || "9999"))[0]; return c && { p, c, s: IC.Cards.state(c) }; })
+        .filter((r) => r && (old || r.s.cls !== "declined")).sort((a, b) => a.p.name.localeCompare(b.p.name));
+      $("whList").innerHTML = rows.length ? '<div class="small" style="margin:6px 0">' + rows.length + (rows.length === 1 ? " person holds " : " people hold ") + esc(t) + "</div>" +
+        rows.map((r) => '<a class="tile-row" href="#/card/' + r.c.id + '"><span><b>' + esc(r.p.name) + '</b><span class="small">' + esc([r.c.category, r.c.number, r.s.label].filter(Boolean).join(" · ")) +
+          '</span></span><span class="pill ' + r.s.cls + '">' + ({ approved: "In date", pending: "Expires soon", declined: "Expired" }[r.s.cls] || "Held") + "</span></a>").join("") : '<div class="small" style="margin-top:6px">Nobody in your team has ' + esc(t) + (old ? "" : " in date") + ".</div>";
+    };
+    $("whType").onchange = holders; $("whOld").onchange = holders; holders();
     $("csv").onclick = () => {
       const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
       const lines = [["Name", "Email", "Card", "Number", "Category", "Expiry", "Status", "Checked by"].map(q).join(",")].concat(

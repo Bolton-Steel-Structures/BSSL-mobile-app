@@ -62,7 +62,7 @@ window.SITE_CONFIG = {
   //     Safety: toolbox, plant, vehicle, lifting, handover, nearmiss, ppe (PPE request), wscheck
   //     Quality: daywork, foundation, erection, bolting, welding, snag, ncr, works, completion
   roles: {
-    Manager: ["drawings", "all-jobs", "leave", "expenses", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*", "weld-admin", "equip-review", "ws-performance", "deliver-all", "diary"],
+    Manager: ["drawings", "all-jobs", "leave", "expenses", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*", "weld-admin", "equip-review", "ws-performance", "deliver-all", "diary", "wire-view"],
     Supervisor: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "qa", "week", "crew", "model", "erect", "form:*", "diary"],
     Operative: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "week", "model", "form:powra", "form:plant", "form:vehicle", "form:nearmiss", "form:ppe", "form:ncr"],
     // Workshop (the workshop's own staff; 21 Nov): clocking in and out, fabrication status, NCR; no site safety forms.
@@ -70,10 +70,10 @@ window.SITE_CONFIG = {
     //   Directors use the Manager role above (everything on both sides).
     // Workshop Director (23 Nov): a director of the workshop company only. Sees the workshop and its
     // staff like the Workshop Manager, and nothing of BSS: no site jobs, drawings, planner or BSS staff.
-    "Workshop Director": ["workshop", "board", "manager", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "leave", "expenses", "hr", "hr-workshop", "cards", "form:wscheck", "form:ppe", "form:ncr", "weld-admin", "equip-review", "ws-performance"],
-    "Workshop Manager": ["workshop", "board", "manager", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "leave", "expenses", "hr", "cards", "form:wscheck", "form:ppe", "form:ncr", "weld-admin", "equip-review", "ws-performance"],
+    "Workshop Director": ["workshop", "board", "manager", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "leave", "expenses", "hr", "hr-workshop", "cards", "form:wscheck", "form:ppe", "form:ncr", "weld-admin", "equip-review", "ws-performance", "wire-view"],
+    "Workshop Manager": ["workshop", "board", "manager", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "leave", "expenses", "hr", "cards", "form:wscheck", "form:ppe", "form:ncr", "weld-admin", "equip-review", "ws-performance", "wire-view"],
     "Workshop Admin": ["workshop", "fab-ready", "ws-hours-team", "ws-payroll", "leave", "expenses", "hr", "cards", "form:ppe", "form:ncr"],
-    "Workshop Supervisor": ["workshop", "board", "fab-mark", "fab-correct", "time", "ws-hours", "ws-hours-team", "leave", "expenses", "hr", "cards", "form:wscheck", "form:ppe", "form:ncr", "weld", "weld-admin", "equip-review"],
+    "Workshop Supervisor": ["workshop", "board", "fab-mark", "fab-correct", "time", "ws-hours", "ws-hours-team", "leave", "expenses", "hr", "cards", "form:wscheck", "form:ppe", "form:ncr", "weld", "weld-admin", "equip-review", "wire-view"],
     "Fabricator/Welder": ["workshop", "fab-mark", "time", "ws-hours", "leave", "expenses", "hr", "cards", "form:ppe", "form:ncr", "weld"],
     // Equipment checker (24 Nov): an extra role given to chosen operatives on top of their own (People: up to three
     // roles). They do the pre-use checks on the workshop equipment (forklift, overhead crane, Geka Metalworker, compressor,
@@ -82,6 +82,10 @@ window.SITE_CONFIG = {
     //   weld-admin = assign sets, import calibration certificates, see and verify the week's check sheet
     //   ws-performance = fabrication hours against allocated hours, hours by activity, paused time (managers and directors)
     "Equipment Checker": ["form:wscheck", "equip-check"],
+    // Wire Controller ( 15 Dec 2026): an extra role for the couple of welders who book in welding wire (photos, batch
+    // number, certificates), log the wire store humidity and activate a consignment. Only they can do these.
+    //   wire = Welding wire tile, book in / certificates / humidity / activate   wire-view = open every welding wire record
+    "Wire Controller": ["wire"],
     // Van Driver (25 Nov): our 2 or 3 van drivers. Delivery notes on our van with them as driver come to the phone
     // from iCONSTRUCTE; they mark the load as left, take photos, get the customer to sign and the signed copy goes back.
     //   deliver = my delivery notes   deliver-all = every driver's notes (managers)
@@ -98,7 +102,7 @@ window.SITE_CONFIG = {
     Estimators: ["leave", "expenses", "hr", "form:ppe"],
     "Project Managers": ["drawings", "all-jobs", "rams", "time", "leave", "expenses", "hr", "cards", "week", "team-week", "model", "erect", "qa", "manager", "form:*"],
     Draughtsmen: ["drawings", "all-jobs", "model", "leave", "expenses", "hr", "form:ppe"],
-    "QA Manager": ["drawings", "all-jobs", "rams", "leave", "expenses", "hr", "cards", "week", "model", "erect", "qa", "form:*"],
+    "QA Manager": ["drawings", "all-jobs", "rams", "leave", "expenses", "hr", "cards", "week", "model", "erect", "qa", "form:*", "wire-view"],
     "Workshop Accounts": ["leave", "expenses", "hr", "form:ppe"],
     // App Admin (23 Nov): runs the app once live: roles, permissions, people, action owners, content. Given alongside a normal role.
     "App Admin": ["app-admin"],
