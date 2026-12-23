@@ -133,8 +133,99 @@
             '<div class="small">' + fmtTime(p.in.at) + " – " + (p.out ? fmtTime(p.out.at) + (p.out.manual ? " (entered later)" : "") : "still on site") + "</div>" +
             [p.in, p.out].filter((e) => e && e.flagged).map((e) => '<div class="flag">' + (e.type === "in" ? "In" : "Out") + ": " + esc(e.locationError || (e.wrongSite && !(e.distanceM > CFG.checkInRadiusM) ? "not the planned site (" + (e.plannedJob || "planner") + ")" : "away from site, " + fmtDistance(e.distanceM))) + (e.reason ? " · " + esc(e.reason) : "") + "</div>").join("") +
             "</div><span>" + fmtHours(p.ms) + "</span></div>").join("") + "</div>";
-      }).join("");
+      }).join("") + await submitBlock(ws, ps, days, paid);
+    wireSubmit(ws, ps, days);
   });
+
+  // ---------------------------------------------------------------- complete the week ( 23 Dec 2026)
+  // Each person submits their own week when it's finished: weekends are sometimes worked, so the week closes when the
+  // person says so, not on a fixed day. The button is always on the Timesheet page and asks "Are you sure you want to
+  // submit?". A submitted week goes straight to accounts (no manager approval) as a record and a PDF, which only the
+  // person, their line manager, Accounts and directors can open. Time changed after a submission is shown, and the
+  // week can be submitted again: the newer one replaces it and the earlier PDFs stay listed on the record.
+  // Outcome references (register, 23 Dec): Q07.2 the submitted timesheet, Q07.1 the check-ins it is made from.
+  const tsId = (email, wsIso) => ("ts-" + email + "-" + wsIso).toLowerCase().replace(/[^a-z0-9-]/g, "-");
+  async function mySheet(wsIso) {
+    const me = Data.profile && Data.profile.email;
+    return (await Data.list("timesheets")).find((t) => t.user === me && t.weekStart === wsIso) || null;
+  }
+  // the week's numbers, as the PDF and accounts see them: each day's check-ins, and the paid time shared over the jobs
+  // (the unpaid lunch comes off a day's jobs in proportion, as the manager's week view always did)
+  function summary(ps, days) {
+    const jobs = {}, dayRows = days.map((d) => {
+      const dp = ps.filter((p) => IC.sameDay(p.in.at, d)), ms = dp.reduce((t, p) => t + p.ms, 0), paidMs = IC.paidMs(ms);
+      dp.forEach((p) => { const k = p.in.jobFolder || ""; jobs[k] = jobs[k] || { jobFolder: k, jobNumber: p.in.jobNumber || "", site: p.in.site || "", ms: 0 }; jobs[k].ms += ms ? p.ms * paidMs / ms : 0; });
+      return { date: isoDate(d), ms, paidMs, rows: dp.map((p) => ({ jobNumber: p.in.jobNumber || "", site: p.in.site || "", in: p.in.at, out: p.out ? p.out.at : "", ms: p.ms, enteredLater: !!(p.out && p.out.manual), flagged: !!((p.in && p.in.flagged) || (p.out && p.out.flagged)) })) };
+    });
+    const clockedMs = dayRows.reduce((t, r) => t + r.ms, 0), paidMs = dayRows.reduce((t, r) => t + r.paidMs, 0);
+    return { days: dayRows, jobs: Object.values(jobs).map((j) => Object.assign(j, { ms: Math.round(j.ms) })), clockedMs, paidMs };
+  }
+  async function sheetPdf(rec) {
+    const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: "mm", format: "a4" }), M = 15, R = 195;
+    const co = (IC.S.manifest && IC.S.manifest.company) || {};
+    let y = 18;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.text("Timesheet", M, y);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(co.name || "Bolton Steel Structures", R, y, { align: "right" });
+    y += 8; doc.setFontSize(10);
+    const we = new Date(rec.weekStart + "T12:00:00"); we.setDate(we.getDate() + 6);
+    [["Name", rec.userName || rec.user], ["Week", fmtDay(new Date(rec.weekStart + "T12:00:00")) + " to " + fmtDay(we)], ["Submitted", IC.fmtDate(rec.submittedAt) + " " + fmtTime(rec.submittedAt) + (rec.version > 1 ? " (version " + rec.version + ")" : "")], ["Reference", "Q07.2"]]
+      .forEach(([k, v]) => { doc.setFont("helvetica", "bold"); doc.text(k, M, y); doc.setFont("helvetica", "normal"); doc.text(String(v), M + 28, y); y += 5.5; });
+    y += 3; doc.setDrawColor(180); doc.line(M, y, R, y); y += 6;
+    const h = (ms) => (Math.round(ms / 360000) / 10).toFixed(1);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9);
+    [["Day", M], ["Job", M + 34], ["Site", M + 58], ["In", M + 118], ["Out", M + 134], ["Hours", R]].forEach(([t, x]) => doc.text(t, x, y, x === R ? { align: "right" } : undefined));
+    y += 2; doc.line(M, y, R, y); y += 5; doc.setFont("helvetica", "normal");
+    for (const d of rec.days) {
+      if (!d.rows.length) continue;
+      if (y > 260) { doc.addPage(); y = 20; }
+      d.rows.forEach((r, i) => {
+        doc.text(i ? "" : fmtDay(new Date(d.date + "T12:00:00")), M, y); doc.text(r.jobNumber || "", M + 34, y);
+        doc.text(doc.splitTextToSize(r.site || "", 58)[0] || "", M + 58, y); doc.text(fmtTime(r.in), M + 118, y);
+        doc.text(r.out ? fmtTime(r.out) + (r.enteredLater ? "*" : "") : "", M + 134, y); doc.text(h(r.ms), R, y, { align: "right" }); y += 5;
+      });
+      doc.setTextColor(110); doc.text("Day " + h(d.ms) + " clocked, " + h(d.paidMs) + " paid", R, y, { align: "right" }); doc.setTextColor(0); y += 6;
+    }
+    y += 2; doc.line(M, y, R, y); y += 6; doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+    doc.text("Clocked " + h(rec.clockedMs) + " h", M, y); doc.text("Paid " + h(rec.totalMs) + " h", R, y, { align: "right" }); y += 8;
+    doc.setFontSize(9); doc.text("Paid hours by job", M, y); y += 5; doc.setFont("helvetica", "normal");
+    rec.jobs.forEach((j) => { doc.text((j.jobNumber || "No job") + (j.site ? "  " + j.site : ""), M, y); doc.text(h(j.ms), R, y, { align: "right" }); y += 5; });
+    y += 4; doc.setFontSize(8); doc.setTextColor(110);
+    doc.text(doc.splitTextToSize("Paid = clocked less the 30-minute unpaid lunch on a day over 6 hours. * = check-out entered later. Submitted from the iCONSTRUCTE Site app by " + (rec.userName || rec.user) + ", who confirmed the hours are correct.", R - M), M, y);
+    return doc.output("blob");
+  }
+  async function submitBlock(ws, ps, days, paid) {
+    const sub = await mySheet(isoDate(ws)), now = new Date();
+    const missing = ps.find((p) => !p.out && !IC.sameDay(p.in.at, now)), onNow = ps.find((p) => !p.out && IC.sameDay(p.in.at, now));
+    const changed = sub ? ps.filter((p) => [p.in, p.out].some((e) => e && (e.updatedAt || e.at) > sub.submittedAt)).length : 0;
+    const why = !ps.length ? "No time recorded this week." : missing ? "Add the missing check-out on " + fmtDay(new Date(missing.in.at)) + " first." : onNow ? "Check out first: you're still checked in." : "";
+    return '<div class="section-h">Submit to accounts</div>' +
+      (sub ? '<div class="card"><b>Submitted ' + esc(IC.fmtDate(sub.submittedAt)) + " " + fmtTime(sub.submittedAt) + "</b> · " + fmtHours(sub.totalMs) + " paid" + (sub.version > 1 ? " · version " + sub.version : "") +
+          (changed ? '<div class="flag">Your time has changed since you submitted. Submit again so accounts have the right hours.</div>' : "") + "</div>"
+        : '<div class="small">When your week is finished, check the hours above and submit them. They go straight to accounts.</div>') +
+      '<button class="btn ' + (sub && !changed ? "" : "go ") + 'block" id="tsGo"' + (why ? " disabled" : "") + ">" + (sub ? "Submit again" : "Complete and submit") + " · " + fmtHours(paid) + " paid</button>" +
+      (why ? '<div class="small">' + esc(why) + "</div>" : "") +
+      (sub && sub.pdf ? '<button class="btn block" id="tsPdf">Open the submitted timesheet (PDF)</button>' : "");
+  }
+  function wireSubmit(ws, ps, days) {
+    const go = $("tsGo"), pdfBtn = $("tsPdf");
+    if (pdfBtn) pdfBtn.onclick = async () => { const s = await mySheet(isoDate(ws)), u = s && (await Data.blobUrl(s.pdf)); if (u) window.open(u, "_blank"); else toast("The PDF isn't on this phone yet: try again with signal"); };
+    if (!go) return;
+    go.onclick = async () => {
+      if (!(await IC.ask("Are you sure you want to submit?", "Submit"))) return;
+      go.disabled = true;
+      try {
+        const wsIso = isoDate(ws), prev = await mySheet(wsIso), sm = summary(ps, days), at = new Date().toISOString();
+        const rec = Object.assign({}, prev || {}, { id: tsId(Data.profile.email, wsIso), weekStart: wsIso, days: sm.days, jobs: sm.jobs, clockedMs: sm.clockedMs, totalMs: sm.paidMs,
+          status: "submitted", submittedAt: at, version: prev ? (prev.version || 1) + 1 : 1, ref: "Q07.2",
+          history: prev ? (prev.history || []).concat([{ version: prev.version || 1, submittedAt: prev.submittedAt, totalMs: prev.totalMs, pdf: prev.pdf }]) : [] });
+        rec.userName = Data.profile.name; rec.user = Data.profile.email;
+        const name = "Timesheet " + (rec.userName || "").trim() + " w-c " + wsIso + (rec.version > 1 ? " v" + rec.version : "") + ".pdf";
+        rec.pdf = await Data.putBlob(await sheetPdf(rec), { name });
+        await Data.save("timesheets", rec);
+        toast("Submitted to accounts"); IC.refreshView();
+      } catch (e) { console.warn("timesheet", e); toast("Couldn't submit: " + (e.message || e)); go.disabled = false; }
+    };
+  }
 
   IC.Time = { card, entries, pairs };
 })();

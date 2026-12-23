@@ -408,7 +408,7 @@
 
   // ---------------------------------------------------------------- roles: what each person sees (config.js roles)
   const DEFAULT_ROLES = {
-    Manager: ["drawings", "all-jobs", "leave", "expenses", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*", "diary"],
+    Manager: ["drawings", "all-jobs", "leave", "expenses", "timesheets-all", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*", "diary"],
     Supervisor: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "qa", "week", "crew", "model", "erect", "form:*", "diary"],
     Operative: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "week", "model", "form:powra", "form:plant", "form:vehicle", "form:nearmiss", "form:ppe", "form:ncr"],
     // Workshop (the workshop's own staff; 21 Nov): clocking in and out, fabrication status, NCR; no site safety forms.
@@ -428,7 +428,7 @@
     //   hr-workshop = every HR record in full, for workshop staff only (Workshop Director)
     "HR Admin": ["leave", "expenses", "hr", "hr-admin", "cards"],
     // From the roles workbook (23 Nov). Change these in the app: App admin > Permissions.
-    Accounts: ["leave", "expenses", "hr", "hr-admin", "manager", "form:ppe"],
+    Accounts: ["leave", "expenses", "timesheets-all", "hr", "hr-admin", "manager", "form:ppe"],
     Admin: ["expenses", "hr", "manager", "form:ppe"],
     Estimators: ["leave", "expenses", "hr", "form:ppe"],
     "Project Managers": ["drawings", "all-jobs", "rams", "time", "leave", "expenses", "hr", "cards", "week", "team-week", "model", "erect", "qa", "manager", "form:*"],
@@ -566,7 +566,8 @@
     async pull() {
       if (DEMO || !navigator.onLine) return;
       for (const kind of KINDS) {
-        const scopes = kind === "notices" ? ["all"] : kind === "snags" || kind === "forms" ? ["jobs"] : this.profile && this.profile.isManager && TEAM_KINDS.includes(kind) ? ["mine", "team"] : ["mine"];
+        // timesheets-all (Accounts, directors; 23 Dec 2026): every submitted week, for payroll
+        const scopes = kind === "notices" ? ["all"] : kind === "snags" || kind === "forms" ? ["jobs"] : kind === "timesheets" && can("timesheets-all", this.profile) ? ["mine", "all"] : this.profile && this.profile.isManager && TEAM_KINDS.includes(kind) ? ["mine", "team"] : ["mine"];
         for (const scope of scopes) {
           try {
             const rows = await Api.call("GET", "/" + kind + "?scope=" + scope);

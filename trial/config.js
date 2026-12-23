@@ -71,7 +71,7 @@ window.SITE_CONFIG = {
   //     Safety: toolbox, plant, vehicle, lifting, handover, nearmiss, ppe (PPE request), wscheck
   //     Quality: daywork, foundation, erection, bolting, welding, snag, ncr, works, completion
   roles: {
-    Manager: ["drawings", "all-jobs", "leave", "expenses", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*", "weld-admin", "equip-review", "ws-performance", "deliver-all", "diary", "wire-view"],
+    Manager: ["drawings", "all-jobs", "leave", "expenses", "timesheets-all", "hr", "hr-admin", "cards", "qa", "manager", "week", "team-week", "model", "erect", "workshop", "fab-mark", "fab-correct", "fab-ready", "ws-hours-team", "ws-payroll", "board", "form:*", "weld-admin", "equip-review", "ws-performance", "deliver-all", "diary", "wire-view"],
     Supervisor: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "qa", "week", "crew", "model", "erect", "form:*", "diary"],
     Operative: ["drawings", "rams", "time", "leave", "expenses", "hr", "cards", "week", "model", "form:powra", "form:plant", "form:vehicle", "form:nearmiss", "form:ppe", "form:ncr"],
     // Workshop (the workshop's own staff; 21 Nov): clocking in and out, fabrication status, NCR; no site safety forms.
@@ -106,7 +106,7 @@ window.SITE_CONFIG = {
     //   hr-workshop = every HR record in full, for workshop staff only (Workshop Director)
     "HR Admin": ["leave", "expenses", "hr", "hr-admin", "cards"],
     // From the roles workbook (23 Nov). Change these in the app: App admin > Permissions.
-    Accounts: ["leave", "expenses", "hr", "hr-admin", "manager", "form:ppe"],
+    Accounts: ["leave", "expenses", "timesheets-all", "hr", "hr-admin", "manager", "form:ppe"],
     Admin: ["expenses", "hr", "manager", "form:ppe"],
     Estimators: ["leave", "expenses", "hr", "form:ppe"],
     "Project Managers": ["drawings", "all-jobs", "rams", "time", "leave", "expenses", "hr", "cards", "week", "team-week", "model", "erect", "qa", "manager", "form:*"],

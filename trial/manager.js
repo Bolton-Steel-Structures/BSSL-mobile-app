@@ -134,7 +134,8 @@
       link("#/expenses/team", IC.ICON.money, "Expense claims", pendExp.length ? fmtMoney(pendExp.reduce((t, e) => t + e.amount, 0)) + " to approve" + (toPay.length ? " · " + fmtMoney(toPay.reduce((t, e) => t + e.amount, 0)) + " approved, to pay" : "") : (toPay.length ? fmtMoney(toPay.reduce((t, e) => t + e.amount, 0)) + " approved, to pay" : "None waiting"), pendExp.length) +
       link("#/hr", IC.ICON.hr, IC.can("hr-admin") ? "HR" : "Team HR", "Absence, documents, training, new starters") +
       ((ppeW) => link("#/manager/ppe", IC.ICON.ppe, "PPE requests", ppeW.length ? ppeW.map((f) => (f.userName || "").split(" ")[0]).join(", ") : "None waiting", ppeW.length))(await IC.Manager.ppePending()) +
-      (ws ? link("#/hours-team", IC.ICON.clock, "Workshop hours", "Clocked and booked, payroll sheet") : link("#/manager/time/-1", IC.ICON.clock, "Timesheets to approve", toApprove.length ? "Week of " + fmtDay(lastWs) + ": " + toApprove.map((p) => p.name.split(" ")[0]).join(", ") : "Last week all approved", toApprove.length)) +
+      (ws ? link("#/hours-team", IC.ICON.clock, "Workshop hours", "Clocked and booked, payroll sheet") : link("#/manager/time/-1", IC.ICON.clock, "Timesheets", toApprove.length ? "Week of " + fmtDay(lastWs) + ", not submitted: " + toApprove.map((p) => p.name.split(" ")[0]).join(", ") : "Last week all submitted", toApprove.length)) +
+      (IC.can("timesheets-all") ? link("#/manager/timesheets", IC.ICON.clock, "Timesheets for payroll", "Everyone's submitted weeks, PDFs and CSV") : "") +
       (ws ? "" : link("#/manager/plant", IC.ICON.check, "Plant checks", "Every machine on every job this week")) +
       (vc ? link("#/manager/vehicles", IC.ICON.check, "Vehicle checks", vc.today.length + " checked today" + (vc.missing.length ? " · " + vc.missing.length + " not done" : "") + (vc.defects.length ? " · " + vc.defects.length + " with a defect" : ""), vc.defects.length) : "") +
       (IC.can("workshop") ? link("#/manager/equipment", IC.ICON.check, "Workshop equipment checks", eq.defects ? eq.defects + " not safe or with a defect this week" : eq.missing ? eq.missing + " not checked today" : "Overhead cranes and forklifts this week", eq.defects) : "") +
@@ -169,20 +170,12 @@
       '<div class="scroll-x"><table class="tbl hrs"><thead><tr><th>Name</th>' + days.map((x) => "<th>" + x.toLocaleDateString("en-GB", { weekday: "short" }) + "</th>").join("") + "<th>Total</th></tr></thead><tbody>" +
       rows.map((r) => "<tr><td><a href=\"#/manager/person/" + encodeURIComponent(r.p.email) + "/" + off + '">' + esc(r.p.name) + "</a></td>" + r.per.map((ms) => "<td>" + h(ms) + "</td>").join("") + "<td><b>" + h(r.total) + "</b></td></tr>").join("") +
       "</tbody></table></div>" +
-      '<div class="section-h">' + (finished ? "Approve the week" : "This week is still running") + "</div>" +
+      '<div class="section-h">' + (finished ? "Submitted to accounts" : "This week is still running") + "</div>" +
       rows.filter((r) => r.total || r.done).map((r) => '<div class="req"><div><b>' + esc(r.p.name) + '</b><div class="small">' + fmtHours(r.total) + (r.flags ? ' · <span class="flag">' + r.flags + " flagged</span>" : "") + (r.missing ? ' · <span class="flag">' + r.missing + " missing check-out</span>" : "") + "</div>" +
-        (r.done ? '<div class="small">Approved by ' + esc(r.done.decidedBy) + " · " + esc(fmtDate(r.done.decidedAt)) + " · sent to iCONSTRUCTE as job hours</div>" : "") + "</div>" +
-        '<div class="req-r">' + (r.done ? '<span class="pill approved">Approved</span>' : finished ? '<button class="btn go sm" data-ok="' + esc(r.p.email) + '"' + (r.missing ? " disabled" : "") + ">Approve</button>" : '<span class="pill">Open</span>') + "</div></div>").join("");
-    document.querySelectorAll("[data-ok]").forEach((b) => (b.onclick = async () => {
-      const r = rows.find((x) => x.p.email === b.dataset.ok);
-      const jobs = {};
-      // each check-in's share of its day's paid time (the unpaid lunch comes off the day's jobs in proportion)
-      r.ps.forEach((x) => { const day = r.ps.filter((y) => sameDay(y.in.at, x.in.at)).reduce((t, y) => t + y.ms, 0), share = day ? x.ms * IC.paidMs(day) / day : 0;
-        const k = x.in.jobFolder || ""; jobs[k] = jobs[k] || { jobFolder: k, jobNumber: x.in.jobNumber || "", site: x.in.site || "", ms: 0 }; jobs[k].ms += share; });
-      if (!(await IC.ask("Approve " + r.p.name + "'s week: " + fmtHours(r.total) + " paid (after the unpaid lunches)? The hours go into iCONSTRUCTE against each job.", "Approve"))) return;
-      await Data.save("timesheets", { user: r.p.email, userName: r.p.name, weekStart: isoDate(ws), jobs: Object.values(jobs), totalMs: r.total, status: "approved", decidedBy: Data.profile.name, decidedAt: new Date().toISOString() });
-      toast("Week approved"); IC.refreshView();
-    }));
+        (r.done ? '<div class="small">' + (r.done.status === "submitted" ? "Submitted by them " + esc(fmtDate(r.done.submittedAt)) + (r.done.version > 1 ? " (version " + r.done.version + ")" : "") + " · " + fmtHours(r.done.totalMs) + " paid" : "Approved by " + esc(r.done.decidedBy) + " · " + esc(fmtDate(r.done.decidedAt))) + "</div>" : "") + "</div>" +
+        '<div class="req-r">' + (r.done ? '<span class="pill approved">' + (r.done.status === "submitted" ? "Submitted" : "Approved") + "</span>" : finished ? '<span class="pill pending">Not submitted</span>' : '<span class="pill">Open</span>') + "</div></div>").join("");
+    // no Approve here since 23 Dec 2026 : each person completes and submits their own week from Timesheet, and it
+    // goes straight to accounts. Weeks approved before then still show as Approved.
   }
 
   // One person: today, the week's check-ins, holidays, cards.
@@ -362,10 +355,44 @@
       (rows || '<div class="empty small">No plant on hire to live jobs.</div>');
   }
 
+  // ---------------------------------------------------------------- timesheets for payroll ( 23 Dec 2026)
+  // Accounts and directors: every submitted week (Q07.2), a week at a time, newest submission first, with each PDF and
+  // a CSV of the week (person, job, paid hours) for payroll. Only people with "timesheets-all" see this; the database
+  // gives everyone else their own and their team's only.
+  async function viewPayroll(off) {
+    if (!IC.can("timesheets-all")) { location.hash = "#/manager"; return; }
+    const ws = weekStart(new Date()); ws.setDate(ws.getDate() + off * 7); const we = new Date(ws); we.setDate(we.getDate() + 6);
+    const wsIso = isoDate(ws);
+    setBar("Timesheets for payroll", "Week of " + fmtDay(ws), true);
+    const all = (await Data.list("timesheets", "team")).filter((t) => t.weekStart === wsIso && t.status === "submitted").sort((a, b) => (a.userName || "").localeCompare(b.userName || ""));
+    const total = all.reduce((t, x) => t + (x.totalMs || 0), 0);
+    $("main").innerHTML = '<div class="row nav-week"><a class="btn" href="#/manager/timesheets/' + (off - 1) + '">‹ Previous</a>' + (off < 0 ? '<a class="btn" href="#/manager/timesheets/' + (off + 1) + '">Next ›</a>' : "") + "</div>" +
+      '<div class="tot-line">' + all.length + " submitted · <b>" + fmtHours(total) + "</b> paid</div>" +
+      '<div class="small">' + esc(fmtDay(ws) + " to " + fmtDay(we)) + ". Each person submits their own week when it's finished, so a week can still fill up after Sunday.</div>" +
+      (all.length ? all.map((t) => '<div class="req"><div><b>' + esc(t.userName || t.user) + '</b><div class="small">' + fmtHours(t.totalMs) + " paid · " + fmtHours(t.clockedMs || t.totalMs) + " clocked · submitted " + esc(fmtDate(t.submittedAt) + " " + fmtTime(t.submittedAt)) + (t.version > 1 ? " · version " + t.version : "") + "</div>" +
+          '<div class="small">' + esc((t.jobs || []).map((j) => (j.jobNumber || "No job") + " " + fmtHours(j.ms)).join(" · ")) + "</div></div>" +
+          '<div class="req-r">' + (t.pdf ? '<button class="btn sm" data-pdf="' + esc(t.id) + '">PDF</button>' : "") + "</div></div>").join("")
+        : '<div class="empty small">Nobody has submitted this week yet.</div>') +
+      (all.length ? '<button class="btn block" id="payCsv">Download the week as CSV</button>' : "");
+    document.querySelectorAll("[data-pdf]").forEach((b) => (b.onclick = async () => {
+      const t = all.find((x) => x.id === b.dataset.pdf), u = t && (await Data.blobUrl(t.pdf));
+      if (u) window.open(u, "_blank"); else toast("Couldn't open the PDF: try again with signal");
+    }));
+    if ($("payCsv")) $("payCsv").onclick = () => {
+      const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"', h = (ms) => (Math.round(ms / 36000) / 100).toFixed(2);
+      const lines = [["Name", "Email", "Week starting", "Job", "Site", "Paid hours", "Week paid hours", "Week clocked hours", "Submitted", "Version"].map(q).join(",")];
+      all.forEach((t) => (t.jobs && t.jobs.length ? t.jobs : [{ jobNumber: "", site: "", ms: t.totalMs }]).forEach((j) =>
+        lines.push([t.userName, t.user, t.weekStart, j.jobNumber, j.site, h(j.ms), h(t.totalMs), h(t.clockedMs || t.totalMs), t.submittedAt, t.version || 1].map(q).join(","))));
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/csv" }));
+      a.download = "Timesheets w-c " + wsIso + ".csv"; document.body.appendChild(a); a.click(); a.remove();
+    };
+  }
+
   route("manager", async (args) => {
     if (!Data.profile || !Data.profile.isManager) { location.hash = "#/"; return; }
     if (args[0] === "live") return viewLive();
     if (args[0] === "time") return viewTime(Number(args[1] || 0));
+    if (args[0] === "timesheets") return viewPayroll(Number(args[1] || -1));
     if (args[0] === "cards") return viewCards();
     if (args[0] === "plant") return viewPlant();
     if (args[0] === "equipment") return viewEquipment();
