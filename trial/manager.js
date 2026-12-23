@@ -161,7 +161,8 @@
       // paid time per day: clocked less the unpaid lunch (config breaks)
       const per = days.map((day) => IC.paidMs(ps.filter((x) => sameDay(x.in.at, day)).reduce((t, x) => t + x.ms, 0)));
       const flags = ps.flatMap((x) => [x.in, x.out]).filter((e) => e && e.flagged).length, missing = ps.filter((x) => !x.out && !sameDay(x.in.at, new Date())).length;
-      const done = d.weeks.find((w) => w.user === p.email && w.weekStart === isoDate(ws));
+      // the person's submission first; a manager approval from before 23 Dec 2026 otherwise
+      const done = d.weeks.find((w) => w.user === p.email && w.weekStart === isoDate(ws) && w.status === "submitted" && w.submittedAt) || d.weeks.find((w) => w.user === p.email && w.weekStart === isoDate(ws));
       return { p, ps, per, total: per.reduce((a, b) => a + b, 0), flags, missing, done };
     });
     const finished = we <= weekStart(new Date()) || off < 0;
@@ -172,7 +173,7 @@
       "</tbody></table></div>" +
       '<div class="section-h">' + (finished ? "Submitted to accounts" : "This week is still running") + "</div>" +
       rows.filter((r) => r.total || r.done).map((r) => '<div class="req"><div><b>' + esc(r.p.name) + '</b><div class="small">' + fmtHours(r.total) + (r.flags ? ' · <span class="flag">' + r.flags + " flagged</span>" : "") + (r.missing ? ' · <span class="flag">' + r.missing + " missing check-out</span>" : "") + "</div>" +
-        (r.done ? '<div class="small">' + (r.done.status === "submitted" ? "Submitted by them " + esc(fmtDate(r.done.submittedAt)) + (r.done.version > 1 ? " (version " + r.done.version + ")" : "") + " · " + fmtHours(r.done.totalMs) + " paid" : "Approved by " + esc(r.done.decidedBy) + " · " + esc(fmtDate(r.done.decidedAt))) + "</div>" : "") + "</div>" +
+        (r.done ? '<div class="small">' + (r.done.status === "submitted" ? "Submitted by them " + esc(fmtDate(r.done.submittedAt)) + (r.done.version > 1 ? " (version " + r.done.version + ")" : "") + " · " + fmtHours(r.done.totalMs) + " paid" + (r.done.note ? " · Note: " + esc(r.done.note) : "") : "Approved by " + esc(r.done.decidedBy) + " · " + esc(fmtDate(r.done.decidedAt))) + "</div>" : "") + "</div>" +
         '<div class="req-r">' + (r.done ? '<span class="pill approved">' + (r.done.status === "submitted" ? "Submitted" : "Approved") + "</span>" : finished ? '<span class="pill pending">Not submitted</span>' : '<span class="pill">Open</span>') + "</div></div>").join("");
     // no Approve here since 23 Dec 2026 : each person completes and submits their own week from Timesheet, and it
     // goes straight to accounts. Weeks approved before then still show as Approved.
@@ -362,28 +363,51 @@
   async function viewPayroll(off) {
     if (!IC.can("timesheets-all")) { location.hash = "#/manager"; return; }
     const ws = weekStart(new Date()); ws.setDate(ws.getDate() + off * 7); const we = new Date(ws); we.setDate(we.getDate() + 6);
-    const wsIso = isoDate(ws);
+    const wsIso = isoDate(ws), wEnd = new Date(ws); wEnd.setDate(wEnd.getDate() + 7);
     setBar("Timesheets for payroll", "Week of " + fmtDay(ws), true);
     const all = (await Data.list("timesheets", "team")).filter((t) => t.weekStart === wsIso && t.status === "submitted").sort((a, b) => (a.userName || "").localeCompare(b.userName || ""));
-    const total = all.reduce((t, x) => t + (x.totalMs || 0), 0);
+    // anyone with time this week who hasn't tapped Complete ( 23 Dec 2026): their clocked hours, "Not submitted" in
+    // the notes, so the Monday-morning download has everyone. A check-in with no check-out counts nothing and is noted.
+    const done = new Set(all.map((t) => t.user)), byUser = {};
+    for (const e of await Data.list("time", "team")) if (e.user && !done.has(e.user)) (byUser[e.user] = byUser[e.user] || []).push(e);
+    const notSub = Object.keys(byUser).map((email) => {
+      const list = byUser[email].sort((a, b) => a.at.localeCompare(b.at)), ps = IC.Time.pairs(list).filter((x) => x.in && new Date(x.in.at) >= ws && new Date(x.in.at) < wEnd);
+      if (!ps.length) return null;
+      const missing = ps.filter((x) => !x.out).length, closed = ps.filter((x) => x.out), jobs = {};
+      let clocked = 0, paid = 0;
+      for (let i = 0; i < 7; i++) {
+        const day = new Date(ws); day.setDate(day.getDate() + i);
+        const dp = closed.filter((x) => sameDay(x.in.at, day)), ms = dp.reduce((t, x) => t + x.ms, 0), pm = IC.paidMs(ms);
+        clocked += ms; paid += pm;
+        dp.forEach((x) => { const k = x.in.jobNumber || ""; jobs[k] = jobs[k] || { jobNumber: k, site: x.in.site || "", ms: 0 }; jobs[k].ms += ms ? x.ms * pm / ms : 0; });
+      }
+      const name = (list.find((e) => e.userName) || {}).userName || email;
+      return { user: email, userName: name, totalMs: paid, clockedMs: clocked, jobs: Object.values(jobs), missing,
+        note: "Not submitted" + (missing ? "; " + missing + " check-in" + (missing > 1 ? "s" : "") + " with no check-out (not counted)" : "") };
+    }).filter(Boolean).sort((a, b) => a.userName.localeCompare(b.userName));
+    const total = all.concat(notSub).reduce((t, x) => t + (x.totalMs || 0), 0);
     $("main").innerHTML = '<div class="row nav-week"><a class="btn" href="#/manager/timesheets/' + (off - 1) + '">‹ Previous</a>' + (off < 0 ? '<a class="btn" href="#/manager/timesheets/' + (off + 1) + '">Next ›</a>' : "") + "</div>" +
-      '<div class="tot-line">' + all.length + " submitted · <b>" + fmtHours(total) + "</b> paid</div>" +
-      '<div class="small">' + esc(fmtDay(ws) + " to " + fmtDay(we)) + ". Each person submits their own week when it's finished, so a week can still fill up after Sunday.</div>" +
+      '<div class="tot-line">' + all.length + " submitted · " + notSub.length + " not submitted · <b>" + fmtHours(total) + "</b> paid</div>" +
+      '<div class="small">' + esc(fmtDay(ws) + " to " + fmtDay(we)) + ". Each person submits their own week when it's finished. Anyone who hasn't is listed with their hours as clocked.</div>" +
+      '<div class="section-h">Submitted</div>' +
       (all.length ? all.map((t) => '<div class="req"><div><b>' + esc(t.userName || t.user) + '</b><div class="small">' + fmtHours(t.totalMs) + " paid · " + fmtHours(t.clockedMs || t.totalMs) + " clocked · submitted " + esc(fmtDate(t.submittedAt) + " " + fmtTime(t.submittedAt)) + (t.version > 1 ? " · version " + t.version : "") + "</div>" +
-          '<div class="small">' + esc((t.jobs || []).map((j) => (j.jobNumber || "No job") + " " + fmtHours(j.ms)).join(" · ")) + "</div></div>" +
+          '<div class="small">' + esc((t.jobs || []).map((j) => (j.jobNumber || "No job") + " " + fmtHours(j.ms)).join(" · ")) + "</div>" + (t.note ? '<div class="small"><b>Note:</b> ' + esc(t.note) + "</div>" : "") + "</div>" +
           '<div class="req-r">' + (t.pdf ? '<button class="btn sm" data-pdf="' + esc(t.id) + '">PDF</button>' : "") + "</div></div>").join("")
         : '<div class="empty small">Nobody has submitted this week yet.</div>') +
-      (all.length ? '<button class="btn block" id="payCsv">Download the week as CSV</button>' : "");
+      (notSub.length ? '<div class="section-h">Not submitted (hours as clocked)</div>' + notSub.map((t) => '<div class="req"><div><b>' + esc(t.userName) + '</b><div class="small">' + fmtHours(t.totalMs) + " paid · " + fmtHours(t.clockedMs) + " clocked</div>" +
+          '<div class="small">' + esc(t.jobs.map((j) => (j.jobNumber || "No job") + " " + fmtHours(j.ms)).join(" · ")) + "</div>" + '<div class="small flag">' + esc(t.note) + "</div></div>" +
+          '<div class="req-r"><span class="pill pending">Not submitted</span></div></div>').join("") : "") +
+      (all.length || notSub.length ? '<button class="btn block" id="payCsv">Download the week as CSV</button>' : "");
     document.querySelectorAll("[data-pdf]").forEach((b) => (b.onclick = async () => {
       const t = all.find((x) => x.id === b.dataset.pdf), u = t && (await Data.blobUrl(t.pdf));
       if (u) window.open(u, "_blank"); else toast("Couldn't open the PDF: try again with signal");
     }));
     if ($("payCsv")) $("payCsv").onclick = () => {
       const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"', h = (ms) => (Math.round(ms / 36000) / 100).toFixed(2);
-      const lines = [["Name", "Email", "Week starting", "Job", "Site", "Paid hours", "Week paid hours", "Week clocked hours", "Submitted", "Version"].map(q).join(",")];
-      all.forEach((t) => (t.jobs && t.jobs.length ? t.jobs : [{ jobNumber: "", site: "", ms: t.totalMs }]).forEach((j) =>
-        lines.push([t.userName, t.user, t.weekStart, j.jobNumber, j.site, h(j.ms), h(t.totalMs), h(t.clockedMs || t.totalMs), t.submittedAt, t.version || 1].map(q).join(","))));
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/csv" }));
+      const lines = [["Name", "Email", "Week starting", "Job", "Site", "Paid hours", "Week paid hours", "Week clocked hours", "Submitted", "Version", "Notes"].map(q).join(",")];
+      all.concat(notSub).forEach((t) => (t.jobs && t.jobs.length ? t.jobs : [{ jobNumber: "", site: "", ms: t.totalMs }]).forEach((j) =>
+        lines.push([t.userName, t.user, wsIso, j.jobNumber, j.site, h(j.ms), h(t.totalMs), h(t.clockedMs || t.totalMs), t.submittedAt || "", t.version || "", t.note || ""].map(q).join(","))));
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv" }));
       a.download = "Timesheets w-c " + wsIso + ".csv"; document.body.appendChild(a); a.click(); a.remove();
     };
   }

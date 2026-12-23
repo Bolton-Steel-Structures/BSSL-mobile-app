@@ -567,7 +567,7 @@
       if (DEMO || !navigator.onLine) return;
       for (const kind of KINDS) {
         // timesheets-all (Accounts, directors; 23 Dec 2026): every submitted week, for payroll
-        const scopes = kind === "notices" ? ["all"] : kind === "snags" || kind === "forms" ? ["jobs"] : kind === "timesheets" && can("timesheets-all", this.profile) ? ["mine", "all"] : this.profile && this.profile.isManager && TEAM_KINDS.includes(kind) ? ["mine", "team"] : ["mine"];
+        const scopes = kind === "notices" ? ["all"] : kind === "snags" || kind === "forms" ? ["jobs"] : (kind === "timesheets" || kind === "time") && can("timesheets-all", this.profile) ? ["mine", "all"] : this.profile && this.profile.isManager && TEAM_KINDS.includes(kind) ? ["mine", "team"] : ["mine"];
         for (const scope of scopes) {
           try {
             const rows = await Api.call("GET", "/" + kind + "?scope=" + scope);

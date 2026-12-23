@@ -1,8 +1,8 @@
 {
  "sourceRepository": "private",
- "sourceCommit": "85092f679d8c0a21adaec3aed163b0db5fda79b6",
- "serviceWorker": "VERSION = \"icsite-v100-sb1\"",
- "builtAt": "2026-12-23T09:53:16Z",
+ "sourceCommit": "dfecf06c41b1ac3b4815ef9ce1b644189f7fcf21",
+ "serviceWorker": "VERSION = \"icsite-v100-sb4\"",
+ "builtAt": "2026-12-23T10:41:14Z",
  "mode": "supabase-trial",
  "note": "Supabase trial: test logins and made-up data only. Open with ?demo=1 for the demo."
 }

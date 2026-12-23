@@ -145,9 +145,16 @@
   // week can be submitted again: the newer one replaces it and the earlier PDFs stay listed on the record.
   // Outcome references (register, 23 Dec): Q07.2 the submitted timesheet, Q07.1 the check-ins it is made from.
   const tsId = (email, wsIso) => ("ts-" + email + "-" + wsIso).toLowerCase().replace(/[^a-z0-9-]/g, "-");
+  // the person's own submission for a week; a week a manager approved before submitting existed (status "approved",
+  // no submittedAt) is not a submission: it's shown as approved and can still be submitted, as version 1 (found by the
+  // deep test, 23 Dec 2026: such weeks showed "Submitted" with no date and saved the first submission as version 2)
   async function mySheet(wsIso) {
     const me = Data.profile && Data.profile.email;
-    return (await Data.list("timesheets")).find((t) => t.user === me && t.weekStart === wsIso) || null;
+    return (await Data.list("timesheets")).find((t) => t.user === me && t.weekStart === wsIso && t.status === "submitted" && t.submittedAt) || null;
+  }
+  async function oldApproval(wsIso) {
+    const me = Data.profile && Data.profile.email;
+    return (await Data.list("timesheets")).find((t) => t.user === me && t.weekStart === wsIso && t.status === "approved") || null;
   }
   // the week's numbers, as the PDF and accounts see them: each day's check-ins, and the paid time shared over the jobs
   // (the unpaid lunch comes off a day's jobs in proportion, as the manager's week view always did)
@@ -189,19 +196,24 @@
     doc.text("Clocked " + h(rec.clockedMs) + " h", M, y); doc.text("Paid " + h(rec.totalMs) + " h", R, y, { align: "right" }); y += 8;
     doc.setFontSize(9); doc.text("Paid hours by job", M, y); y += 5; doc.setFont("helvetica", "normal");
     rec.jobs.forEach((j) => { doc.text((j.jobNumber || "No job") + (j.site ? "  " + j.site : ""), M, y); doc.text(h(j.ms), R, y, { align: "right" }); y += 5; });
+    if (rec.note) {
+      y += 4; doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text("Notes", M, y); y += 5; doc.setFont("helvetica", "normal");
+      const nl = doc.splitTextToSize(rec.note, R - M); doc.text(nl, M, y); y += nl.length * 4.5;
+    }
     y += 4; doc.setFontSize(8); doc.setTextColor(110);
     doc.text(doc.splitTextToSize("Paid = clocked less the 30-minute unpaid lunch on a day over 6 hours. * = check-out entered later. Submitted from the iCONSTRUCTE Site app by " + (rec.userName || rec.user) + ", who confirmed the hours are correct.", R - M), M, y);
     return doc.output("blob");
   }
   async function submitBlock(ws, ps, days, paid) {
-    const sub = await mySheet(isoDate(ws)), now = new Date();
+    const sub = await mySheet(isoDate(ws)), appr = sub ? null : await oldApproval(isoDate(ws)), now = new Date();
     const missing = ps.find((p) => !p.out && !IC.sameDay(p.in.at, now)), onNow = ps.find((p) => !p.out && IC.sameDay(p.in.at, now));
     const changed = sub ? ps.filter((p) => [p.in, p.out].some((e) => e && (e.updatedAt || e.at) > sub.submittedAt)).length : 0;
     const why = !ps.length ? "No time recorded this week." : missing ? "Add the missing check-out on " + fmtDay(new Date(missing.in.at)) + " first." : onNow ? "Check out first: you're still checked in." : "";
     return '<div class="section-h">Submit to accounts</div>' +
-      (sub ? '<div class="card"><b>Submitted ' + esc(IC.fmtDate(sub.submittedAt)) + " " + fmtTime(sub.submittedAt) + "</b> · " + fmtHours(sub.totalMs) + " paid" + (sub.version > 1 ? " · version " + sub.version : "") +
+      (sub ? '<div class="card"><b>Submitted ' + esc(IC.fmtDate(sub.submittedAt)) + " " + fmtTime(sub.submittedAt) + "</b> · " + fmtHours(sub.totalMs) + " paid" + (sub.version > 1 ? " · version " + sub.version : "") + (sub.note ? '<div class="small">Note: ' + esc(sub.note) + "</div>" : "") +
           (changed ? '<div class="flag">Your time has changed since you submitted. Submit again so accounts have the right hours.</div>' : "") + "</div>"
-        : '<div class="small">When your week is finished, check the hours above and submit them. They go straight to accounts.</div>') +
+        : (appr ? '<div class="card">Approved by ' + esc(appr.decidedBy || "your manager") + (appr.decidedAt ? " " + esc(IC.fmtDate(appr.decidedAt)) : "") + ", before timesheets were submitted from the app. Submit it if accounts still need it.</div>" : "") +
+          '<div class="small">When your week is finished, check the hours above and submit them. They go straight to accounts.</div>') +
       '<button class="btn ' + (sub && !changed ? "" : "go ") + 'block" id="tsGo"' + (why ? " disabled" : "") + ">" + (sub ? "Submit again" : "Complete and submit") + " · " + fmtHours(paid) + " paid</button>" +
       (why ? '<div class="small">' + esc(why) + "</div>" : "") +
       (sub && sub.pdf ? '<button class="btn block" id="tsPdf">Open the submitted timesheet (PDF)</button>' : "");
@@ -210,14 +222,23 @@
     const go = $("tsGo"), pdfBtn = $("tsPdf");
     if (pdfBtn) pdfBtn.onclick = async () => { const s = await mySheet(isoDate(ws)), u = s && (await Data.blobUrl(s.pdf)); if (u) window.open(u, "_blank"); else toast("The PDF isn't on this phone yet: try again with signal"); };
     if (!go) return;
+    // the question with an optional note for accounts ( 23 Dec 2026), filled with the last note on a resubmission
+    const confirm = (prevNote) => new Promise((res) => {
+      const sh = sheet('<h3>Are you sure you want to submit?</h3><label class="fl">Notes for accounts (optional)<textarea id="tsNote" rows="3" maxlength="500" placeholder="e.g. Saturday was a call-out, 2 hours travel not included"></textarea></label>' +
+        '<button class="btn primary block" id="tsYes">Submit</button><button class="btn block" id="tsNo">Cancel</button>', () => res(null));
+      $("tsNote").value = prevNote || "";
+      $("tsYes").onclick = () => { const n = $("tsNote").value.trim().slice(0, 500); sh.el.hidden = true; sh.el.innerHTML = ""; res({ note: n }); };
+      $("tsNo").onclick = () => sh.close();
+    });
     go.onclick = async () => {
-      if (!(await IC.ask("Are you sure you want to submit?", "Submit"))) return;
+      const wsIso0 = isoDate(ws), before = await mySheet(wsIso0), ans = await confirm(before && before.note);
+      if (!ans) return;
       go.disabled = true;
       try {
-        const wsIso = isoDate(ws), prev = await mySheet(wsIso), sm = summary(ps, days), at = new Date().toISOString();
+        const wsIso = wsIso0, prev = await mySheet(wsIso), sm = summary(ps, days), at = new Date().toISOString();
         const rec = Object.assign({}, prev || {}, { id: tsId(Data.profile.email, wsIso), weekStart: wsIso, days: sm.days, jobs: sm.jobs, clockedMs: sm.clockedMs, totalMs: sm.paidMs,
-          status: "submitted", submittedAt: at, version: prev ? (prev.version || 1) + 1 : 1, ref: "Q07.2",
-          history: prev ? (prev.history || []).concat([{ version: prev.version || 1, submittedAt: prev.submittedAt, totalMs: prev.totalMs, pdf: prev.pdf }]) : [] });
+          status: "submitted", submittedAt: at, version: prev ? (prev.version || 1) + 1 : 1, ref: "Q07.2", note: ans.note,
+          history: prev ? (prev.history || []).concat([{ version: prev.version || 1, submittedAt: prev.submittedAt, totalMs: prev.totalMs, pdf: prev.pdf, note: prev.note || "" }]) : [] });
         rec.userName = Data.profile.name; rec.user = Data.profile.email;
         const name = "Timesheet " + (rec.userName || "").trim() + " w-c " + wsIso + (rec.version > 1 ? " v" + rec.version : "") + ".pdf";
         rec.pdf = await Data.putBlob(await sheetPdf(rec), { name });
