@@ -61,7 +61,10 @@
       const db = await this.open();
       return new Promise((res, rej) => {
         const t = db.transaction(store, mode); const out = fn(t.objectStore(store));
-        t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error);
+        // a request's result, even when it's "nothing": a get for a key that isn't on this device used to hand back the
+        // request itself, so a photo / receipt / signature taken on someone else's phone looked "already here" and
+        // failed to show (found by the Supabase trial test, 23 Dec 2026: a manager opening an operative's expense claim)
+        t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = () => rej(t.error);
       });
     },
     get(key, store = "files") { return this.tx(store, "readonly", (s) => s.get(key)).catch(() => null); },
